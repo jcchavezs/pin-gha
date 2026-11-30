@@ -93,7 +93,8 @@ The `repository` and `owner` subcommands share the following flags:
 | ---------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `--pr-branch`    | `pin-gh-actions`                                   | Branch name used when creating or updating PRs                                     |
 | `--pr-body-path` | _(built-in template)_                              | Path to a file whose content is used as the PR body                                |
-| `--trusted-org`  |                                                    | Comma-separated list of GitHub organisations whose actions are left untouched      |
+| `--trusted-org`  |                                                    | Comma-separated list of GitHub organisations whose actions are left untouched, whatever their ref |
+| `--no-own-org-trust` | `false`                                        | Also pin the actions of the repository's own organisation that use a branch    |
 | `--dry-run`      | `false`                                            | Print the changes that would be made without pushing, forking or creating PRs      |
 | `--fork`         | `false`                                            | Fork the repository and open the PR from the fork                                  |
 | `--include-actions` | `false`                                         | Also pin `uses` in `action.yml`/`action.yaml` action definitions                   |
@@ -108,7 +109,8 @@ Global flags:
 ## Behaviour
 
 - Actions already pinned to a full commit hash (40 hex characters) are left untouched.
-- Actions from trusted organisations are skipped.
+- Actions from organisations set with `--trusted-org` are skipped, whether they use a tag or a branch.
+- Actions from the organisation owning the repository being patched are trusted by default, but only when they use a branch (e.g. `main`, `release/v1`), which is left untouched. If they use a tag they are pinned like any other action. Use `--no-own-org-trust` to pin them too. A name that is both a tag and a branch is considered a tag.
 - Reusable workflows called with a job-level `uses:` (e.g. `org/repo/.github/workflows/build.yml@v1`) are pinned like any other action.
 - Local actions (prefixed with `./`) are skipped.
 - Docker image actions (prefixed with `docker://`) are skipped, see [#29](https://github.com/jcchavezs/pin-gha/issues/29).

@@ -126,7 +126,7 @@ func normalizeRepositoryName(repo string) string {
 // LocalRepository processes a local repository at the given path. This is used for testing and can also be used by users who want to apply the patch to a local repository without creating a PR.
 func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOptions) error {
 	opts = opts.withDefaults()
-	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), opts.TrustedOrgs, opts.IncludeActionDefinitions)
+	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs, ""), opts.IncludeActionDefinitions)
 	for _, f := range changed {
 		opts.OnFileChanged(ctx, f)
 	}
@@ -137,7 +137,7 @@ func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOption
 // FS and returns the paths of the files whose content changed. This is used for
 // testing.
 func patchLocalRepositoryFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs []string) ([]string, error) {
-	return patchFS(ctx, logger, fs, trustedOrgs, false)
+	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs, ""), false)
 }
 
 // actionDefinitionPaths returns the action definition files (action.yml and
@@ -194,8 +194,10 @@ func pinnableFiles(fs afero.Fs, includeActions bool) ([]string, error) {
 
 // patchFS pins the actions used in the workflow files and, if includeActions is
 // set, in the action definition files too.
-func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs []string, includeActions bool) ([]string, error) {
+func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, includeActions bool) ([]string, error) {
 	var changed []string
+	// branchRefs caches whether a "action@ref" of the own organisation is a branch.
+	branchRefs := map[string]bool{}
 	today := time.Now().Format("2006-01-02")
 	filePaths, err := pinnableFiles(fs, includeActions)
 	if err != nil {
@@ -236,14 +238,7 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs 
 				continue
 			}
 
-			isTrusted := false
-			for _, org := range trustedOrgs {
-				if strings.HasPrefix(uses, org+"/") {
-					isTrusted = true
-					break
-				}
-			}
-			if isTrusted {
+			if policy.isTrusted(uses) {
 				wfLogger.Debug("Skipping trusted action", "uses", uses)
 				continue
 			}
@@ -264,6 +259,24 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs 
 			}
 
 			pkg, version, _ := strings.Cut(uses, "@")
+
+			// The own organisation is trusted as long as it tracks a branch.
+			if policy.isOwnOrg(uses) && len(version) != 40 {
+				key := pkg + "@" + version
+				isBranch, cached := branchRefs[key]
+				if !cached {
+					var err error
+					if isBranch, err = isBranchRef(ctx, pkg, version); err != nil {
+						return changed, fmt.Errorf("checking ref of %q: %v", uses, err)
+					}
+					branchRefs[key] = isBranch
+				}
+
+				if isBranch {
+					wfLogger.Debug("Skipping own organisation action using a branch", "uses", uses)
+					continue
+				}
+			}
 
 			if version == "" {
 				// GitHub runs the default branch when no version is given, so we pin its latest commit.
@@ -329,6 +342,21 @@ const (
 	prSignature    = "\n<!-- PR created with github.com/jcchavezs/pin-gha -->"
 )
 
+// ownOrg returns the organisation owning the repository (given as owner/name),
+// or an empty string if it must not be trusted.
+func ownOrg(repo string, opts PatchOptions) string {
+	if opts.NoOwnOrgTrust {
+		return ""
+	}
+
+	owner, _, found := strings.Cut(repo, "/")
+	if !found {
+		return ""
+	}
+
+	return owner
+}
+
 // patchRepository is the function that will be called for each repository by the iterator.
 // It applies the patch and creates a PR if there are changes.
 func patchRepository(ctx context.Context, logger *slog.Logger, repository iterator.Repository, xr iteratorexec.Execer, opts PatchOptions) error {
@@ -350,7 +378,7 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return nil
 	}
 
-	if _, err := patchFS(ctx, rLogger, fs, opts.TrustedOrgs, opts.IncludeActionDefinitions); err != nil {
+	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs, ownOrg(repo, opts)), opts.IncludeActionDefinitions); err != nil {
 		return err
 	}
 
@@ -458,19 +486,25 @@ var errUnresolvedVersion = errors.New("unresolved version")
 // without running real git commands.
 var resolveCommitHash = ResolveCommitHashForAction
 
+// actionRepository returns the organization/repository of an action. If the
+// action is not in the root of the repository the action name includes the
+// path, which is not needed.
+func actionRepository(action string) string {
+	if strings.Count(action, "/") > 1 {
+		pieces := strings.SplitN(action, "/", 3)
+		return strings.Join(pieces[0:2], "/")
+	}
+
+	return action
+}
+
 // ResolveCommitHashForAction resolves the commit hash for a specific GitHub Action version.
 // Return values are:
 // - the commit hash
 // - the resolved version (which may be different from the input version if it was a tag or branch)
 // - an error if the version could not be resolved.
 func ResolveCommitHashForAction(ctx context.Context, action, version string) (string, string, error) {
-	actionRepo := action
-	if strings.Count(action, "/") > 1 {
-		// if the action is not in the root of the repository the action name
-		// will include the path but we only need the organization/repository name.
-		pieces := strings.SplitN(action, "/", 3)
-		actionRepo = strings.Join(pieces[0:2], "/")
-	}
+	actionRepo := actionRepository(action)
 
 	var (
 		hash            string

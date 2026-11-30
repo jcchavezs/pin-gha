@@ -11,6 +11,7 @@ var patchFlags struct {
 	prCommitMsg    string
 	prTrustedOrgs  []string
 	prFork         bool
+	noOwnOrgTrust  bool
 	dryRun         bool
 	exitCode       bool
 	includeActions bool
@@ -33,14 +34,16 @@ func init() {
 
 	repositoryCmd.Flags().StringVar(&patchFlags.prBranch, "pr-branch", "pin-gh-actions", "Branch name used when creating or updating PRs")
 	repositoryCmd.Flags().StringVar(&patchFlags.prBodyPath, "pr-body-path", "", "Path to a file whose content is used as the PR body (defaults to the built-in template)")
-	repositoryCmd.Flags().StringSliceVar(&patchFlags.prTrustedOrgs, "trusted-org", nil, "Comma-separated list of GitHub organisations whose actions are left untouched")
+	repositoryCmd.Flags().StringSliceVar(&patchFlags.prTrustedOrgs, "trusted-org", nil, "Comma-separated list of GitHub organisations whose actions are left untouched, whatever their ref")
+	repositoryCmd.Flags().BoolVar(&patchFlags.noOwnOrgTrust, "no-own-org-trust", false, "Pin the actions of the repository's own organisation using a branch too (by default they are left untouched)")
 	repositoryCmd.Flags().StringVar(&patchFlags.prCommitMsg, "pr-commit-msg", "chore(security): uses pinned versions of actions", "Commit message used when committing the pinned actions")
 	repositoryCmd.Flags().BoolVar(&patchFlags.prFork, "fork", false, "Whether to fork the repository when creating the PR")
 	repositoryCmd.Flags().BoolVar(&patchFlags.dryRun, "dry-run", false, "Show the changes that would be made without pushing or creating PRs")
 
 	ownerCmd.Flags().StringVar(&patchFlags.prBranch, "pr-branch", "pin-gh-actions", "Branch name used when creating or updating PRs")
 	ownerCmd.Flags().StringVar(&patchFlags.prBodyPath, "pr-body-path", "", "Path to a file whose content is used as the PR body (defaults to the built-in template)")
-	ownerCmd.Flags().StringSliceVar(&patchFlags.prTrustedOrgs, "trusted-org", nil, "Comma-separated list of GitHub organisations whose actions are left untouched")
+	ownerCmd.Flags().StringSliceVar(&patchFlags.prTrustedOrgs, "trusted-org", nil, "Comma-separated list of GitHub organisations whose actions are left untouched, whatever their ref")
+	ownerCmd.Flags().BoolVar(&patchFlags.noOwnOrgTrust, "no-own-org-trust", false, "Pin the actions of the repository's own organisation using a branch too (by default they are left untouched)")
 	ownerCmd.Flags().StringVar(&patchFlags.prCommitMsg, "pr-commit-msg", "chore(security): uses pinned versions of actions", "Commit message used when committing the pinned actions")
 	ownerCmd.Flags().BoolVar(&patchFlags.prFork, "fork", false, "Whether to fork the repository when creating the PR")
 	ownerCmd.Flags().BoolVar(&patchFlags.dryRun, "dry-run", false, "Show the changes that would be made without pushing or creating PRs")
