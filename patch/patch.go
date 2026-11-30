@@ -525,7 +525,12 @@ func resolveCommitHashForVersion(ctx context.Context, xr iteratorexec.Execer, ve
 	// If the version looks like a full semver (i.e. has three dot-separated parts), we try directly
 	if strings.Count(version, ".") == 2 {
 		// First try to resolve the version as a branch or tag name. This covers the common cases of "master", "main", "v1", "v1.2", etc.
-		return getLastReachableCommit(ctx, xr, version)
+		hash, resolvedVersion, err := getLastReachableCommit(ctx, xr, version)
+		if errors.Is(err, errUnresolvedVersion) {
+			return getRemoteBranchCommit(ctx, xr, version)
+		}
+
+		return hash, resolvedVersion, err
 	}
 
 	// Floating refs such as "v4" or "v1.2" usually exist as a tag or a branch, in which case we
@@ -542,6 +547,15 @@ func resolveCommitHashForVersion(ctx context.Context, xr iteratorexec.Execer, ve
 		return hash, resolvedVersion, err
 	}
 
+	// The clone only has the default branch, so any other branch (e.g. "release/v1") has to be
+	// looked up in the remote.
+	hash, resolvedVersion, err := getRemoteBranchCommit(ctx, xr, version)
+	if err == nil {
+		return hash, resolvedVersion, nil
+	} else if !errors.Is(err, errUnresolvedVersion) {
+		return "", "", err
+	}
+
 	// Otherwise, we look for the highest release tag that starts with the version, e.g. "v1.2.0",
 	// "v1.3.0" for "v1".
 	tag, err := latestReleaseTag(ctx, xr, "", version)
@@ -551,8 +565,26 @@ func resolveCommitHashForVersion(ctx context.Context, xr iteratorexec.Execer, ve
 		return "", "", errUnresolvedVersion
 	}
 
-	hash, _, err := getLastReachableCommit(ctx, xr, "refs/tags/"+tag)
+	hash, _, err = getLastReachableCommit(ctx, xr, "refs/tags/"+tag)
 	return hash, tag, err
+}
+
+// getRemoteBranchCommit resolves the given branch name against the remote, as the clone only
+// has the default branch, and returns its latest commit hash. It returns errUnresolvedVersion
+// if the remote has no such branch.
+func getRemoteBranchCommit(ctx context.Context, xr iteratorexec.Execer, branch string) (string, string, error) {
+	res, err := xr.Run(ctx, "git", "ls-remote", "--heads", "origin", "refs/heads/"+branch)
+	if err != nil {
+		return "", "", fmt.Errorf("listing remote branches: %w", err)
+	}
+
+	if res.ExitCode == 0 {
+		if fields := strings.Fields(res.Stdout); len(fields) >= 2 && fields[1] == "refs/heads/"+branch {
+			return fields[0], branch, nil
+		}
+	}
+
+	return "", "", errUnresolvedVersion
 }
 
 // releaseTagRe matches the release tags we pin to, that is full semver tags without pre-release
