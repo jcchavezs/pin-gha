@@ -622,6 +622,9 @@ func TestResolveCommitHashWithExecer(t *testing.T) {
 					}
 					// the floating ref does not exist as a tag nor as a branch
 					return iteratorexec.Result{ExitCode: 1}, nil
+				case "ls-remote":
+					// there is no branch with that name either
+					return iteratorexec.Result{ExitCode: 0}, nil
 				case "tag":
 					// git sorts by version in descending order
 					return iteratorexec.Result{Stdout: "v4.1.0\nv4.0.0\nv4.0.0-beta.1\n", ExitCode: 0}, nil
@@ -634,6 +637,63 @@ func TestResolveCommitHashWithExecer(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, mockHash, hash)
 		require.Equal(t, "v4.1.0", resolvedVersion)
+	})
+
+	t.Run("a branch missing in the clone is resolved in the remote", func(t *testing.T) {
+		xr := mock.Execer{
+			RunXFn: func(_ context.Context, _ string, _ ...string) (string, error) {
+				return "", nil
+			},
+			RunFn: func(_ context.Context, _ string, args ...string) (iteratorexec.Result, error) {
+				switch args[0] {
+				case "rev-list":
+					return iteratorexec.Result{ExitCode: 128}, nil
+				case "ls-remote":
+					require.Equal(t, []string{"ls-remote", "--heads", "origin", "refs/heads/release/v1"}, args)
+					return iteratorexec.Result{Stdout: mockHash + "\trefs/heads/release/v1\n", ExitCode: 0}, nil
+				default:
+					return iteratorexec.Result{}, fmt.Errorf("unexpected git sub-command: %v", args)
+				}
+			},
+		}
+		hash, resolvedVersion, err := resolveCommitHashForVersion(t.Context(), xr, "release/v1")
+		require.NoError(t, err)
+		require.Equal(t, mockHash, hash)
+		require.Equal(t, "release/v1", resolvedVersion)
+	})
+
+	t.Run("a dotted branch missing in the clone is resolved in the remote", func(t *testing.T) {
+		xr := mock.Execer{
+			RunXFn: func(_ context.Context, _ string, _ ...string) (string, error) {
+				return "", nil
+			},
+			RunFn: func(_ context.Context, _ string, args ...string) (iteratorexec.Result, error) {
+				if args[0] == "ls-remote" {
+					return iteratorexec.Result{Stdout: mockHash + "\trefs/heads/release/v1.2.3\n", ExitCode: 0}, nil
+				}
+				return iteratorexec.Result{ExitCode: 128}, nil
+			},
+		}
+		hash, resolvedVersion, err := resolveCommitHashForVersion(t.Context(), xr, "release/v1.2.3")
+		require.NoError(t, err)
+		require.Equal(t, mockHash, hash)
+		require.Equal(t, "release/v1.2.3", resolvedVersion)
+	})
+
+	t.Run("ls-remote failure is wrapped", func(t *testing.T) {
+		xr := mock.Execer{
+			RunXFn: func(_ context.Context, _ string, _ ...string) (string, error) {
+				return "", nil
+			},
+			RunFn: func(_ context.Context, _ string, args ...string) (iteratorexec.Result, error) {
+				if args[0] == "ls-remote" {
+					return iteratorexec.Result{}, errors.New("network failure")
+				}
+				return iteratorexec.Result{ExitCode: 128}, nil
+			},
+		}
+		_, _, err := resolveCommitHashForVersion(t.Context(), xr, "release/v1")
+		require.ErrorContains(t, err, "listing remote branches")
 	})
 
 	t.Run("existing floating tag keeps its commit and is named after the release at it", func(t *testing.T) {
@@ -949,6 +1009,11 @@ func TestResolveCommitHashForVersionRealGit(t *testing.T) {
 	// there is no floating tag for v4, so it has to be searched
 	release(t, origin, "v4.2.2")
 	v410 := release(t, origin, "v4.10.0")
+	// a branch other than the default one
+	git(t, origin, "checkout", "-q", "-b", "release/v1")
+	git(t, origin, "commit", "--allow-empty", "-m", "release/v1")
+	releaseV1 := git(t, origin, "rev-parse", "HEAD")
+	git(t, origin, "checkout", "-q", "main")
 
 	clone := t.TempDir()
 	git(t, clone, "clone", "-q", origin, ".")
@@ -964,6 +1029,7 @@ func TestResolveCommitHashForVersionRealGit(t *testing.T) {
 		{"searched floating ref picks the highest version, not the last alphabetically", "v4", v410, "v4.10.0"},
 		{"searched floating ref does not match other majors", "v10", v10, "v10.0.0"},
 		{"no version resolves the default branch", "", v410, "main"},
+		{"a branch other than the default one", "release/v1", releaseV1, "release/v1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
