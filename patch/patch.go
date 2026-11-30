@@ -421,7 +421,11 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return nil
 	}
 
-	if err := github.Commit(ctx, xr, opts.CommitMsg, "--all"); err != nil {
+	commitFlags := []string{"--all"}
+	if opts.SignCommit {
+		commitFlags = append(commitFlags, "-S")
+	}
+	if err := github.Commit(ctx, xr, opts.CommitMsg, commitFlags...); err != nil {
 		return err
 	}
 
