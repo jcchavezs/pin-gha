@@ -96,7 +96,7 @@ The `repository` and `owner` subcommands share the following flags:
 | `--trusted-org`  |                                                    | Comma-separated list of GitHub organisations whose actions are left untouched, whatever their ref |
 | `--no-own-org-trust` | `false`                                        | Also pin the actions of the repository's own organisation that use a branch    |
 | `--dry-run`      | `false`                                            | Print the changes that would be made without pushing, forking or creating PRs      |
-| `--signed-off`  | `false`                                            | Add a `Signed-off-by` trailer (`git commit -s`), for repositories requiring DCO |
+| `--signed-off-commit`  | `false`                                            | Add a `Signed-off-by` trailer (`git commit -s`), for repositories requiring DCO |
 | `--fork`         | `false`                                            | Fork the repository and open the PR from the fork                                  |
 | `--include-actions` | `false`                                         | Also pin `uses` in `action.yml`/`action.yaml` action definitions                   |
 | `--pr-commit-msg`| `chore(security): uses pinned versions of actions` | Commit message used when committing pinned actions                                 |
