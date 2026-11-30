@@ -13,7 +13,7 @@ var patchFlags struct {
 	prFork         bool
 	noOwnOrgTrust  bool
 	dryRun         bool
-	signCommit     bool
+	signedOff      bool
 	exitCode       bool
 	includeActions bool
 }
@@ -40,7 +40,7 @@ func init() {
 	repositoryCmd.Flags().StringVar(&patchFlags.prCommitMsg, "pr-commit-msg", "chore(security): uses pinned versions of actions", "Commit message used when committing the pinned actions")
 	repositoryCmd.Flags().BoolVar(&patchFlags.prFork, "fork", false, "Whether to fork the repository when creating the PR")
 	repositoryCmd.Flags().BoolVar(&patchFlags.dryRun, "dry-run", false, "Show the changes that would be made without pushing or creating PRs")
-	repositoryCmd.Flags().BoolVar(&patchFlags.signCommit, "sign-commit", false, "Sign the commit (git commit -S), for repositories requiring signed commits")
+	repositoryCmd.Flags().BoolVar(&patchFlags.signedOff, "signed-off", false, "Add a Signed-off-by trailer (git commit -s), for repositories requiring DCO")
 
 	ownerCmd.Flags().StringVar(&patchFlags.prBranch, "pr-branch", "pin-gh-actions", "Branch name used when creating or updating PRs")
 	ownerCmd.Flags().StringVar(&patchFlags.prBodyPath, "pr-body-path", "", "Path to a file whose content is used as the PR body (defaults to the built-in template)")
@@ -49,5 +49,5 @@ func init() {
 	ownerCmd.Flags().StringVar(&patchFlags.prCommitMsg, "pr-commit-msg", "chore(security): uses pinned versions of actions", "Commit message used when committing the pinned actions")
 	ownerCmd.Flags().BoolVar(&patchFlags.prFork, "fork", false, "Whether to fork the repository when creating the PR")
 	ownerCmd.Flags().BoolVar(&patchFlags.dryRun, "dry-run", false, "Show the changes that would be made without pushing or creating PRs")
-	ownerCmd.Flags().BoolVar(&patchFlags.signCommit, "sign-commit", false, "Sign the commit (git commit -S), for repositories requiring signed commits")
+	ownerCmd.Flags().BoolVar(&patchFlags.signedOff, "signed-off", false, "Add a Signed-off-by trailer (git commit -s), for repositories requiring DCO")
 }

@@ -56,8 +56,8 @@ type PatchOptions struct {
 	PRAsDraft bool
 	// DryRun runs the pinning logic on the clone but skips fork, push and PR creation.
 	DryRun bool
-	// SignCommit signs the commit (git commit -S), needed by repositories requiring signed commits.
-	SignCommit bool
+	// SignedOff adds a Signed-off-by trailer (git commit -s), needed by repositories requiring DCO.
+	SignedOff bool
 	// NeedsFork indicates whether to fork the repository when creating the PR.
 	NeedsFork bool
 	// TrustedOrgs is the list of GitHub organisations whose actions are left

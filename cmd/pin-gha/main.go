@@ -60,7 +60,7 @@ var repositoryCmd = &cobra.Command{
 			CommitMsg:                patchFlags.prCommitMsg,
 			NeedsFork:                patchFlags.prFork,
 			DryRun:                   patchFlags.dryRun,
-			SignCommit:               patchFlags.signCommit,
+			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
@@ -95,12 +95,16 @@ var ownerCmd = &cobra.Command{
 			CommitMsg:                patchFlags.prCommitMsg,
 			NeedsFork:                patchFlags.prFork,
 			DryRun:                   patchFlags.dryRun,
-			SignCommit:               patchFlags.signCommit,
+			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
 			},
 			OnRepositoryErr: func(ctx context.Context, repo string, err error) error {
+				if stderr, found := iteratorexec.StderrNotEmpty(iteratorexec.GetStderr(err)); found {
+					cmd.PrintErr(stderr)
+				}
+
 				cmd.Printf("Error processing repository %q: %v\n", repo, err)
 				return nil
 			},
