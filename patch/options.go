@@ -10,7 +10,7 @@ const defaultTagetBranch = "pin-gha"
 const defaultCommitMsg = "chore(sec|gha): uses pinned versions of github actions"
 
 type PRDetails struct {
-	URL        string
+	URL string
 }
 
 // DryRunDetails describes the changes that would have been pushed in a dry run.
@@ -26,7 +26,7 @@ type DryRunDetails struct {
 type SkippedReason int
 
 const (
-	SkippedReasonUnknown		 SkippedReason = iota
+	SkippedReasonUnknown SkippedReason = iota
 	SkippedReasonEmptyRepository
 	SkippedReasonAlreadyPinned
 	SkippedReasonNoWorkflows
@@ -56,8 +56,10 @@ type PatchOptions struct {
 	PRAsDraft bool
 	// DryRun runs the pinning logic on the clone but skips fork, push and PR creation.
 	DryRun bool
+	// SignedOff adds a Signed-off-by trailer (git commit -s), needed by repositories requiring DCO.
+	SignedOff bool
 	// NeedsFork indicates whether to fork the repository when creating the PR.
-	NeedsFork      bool
+	NeedsFork bool
 	// TrustedOrgs is the list of GitHub organisations whose actions are left
 	// untouched.
 	TrustedOrgs []string
@@ -79,7 +81,7 @@ type PatchOptions struct {
 	// The error returned by this callback will be considered the final error for that repository, and it will be returned by the patching functions.
 	// If this callback is not set, any error will be returned as-is.
 	OnRepositoryErr func(context.Context, string, error) error
-	
+
 	// OnRepositorySkipped is a callback that will be called when a repository is skipped, with the reason for skipping.
 	OnRepositorySkipped func(context.Context, string, SkippedReason)
 

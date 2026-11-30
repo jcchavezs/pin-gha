@@ -301,7 +301,7 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 			case errUnresolvedVersion:
 				newUses = fmt.Sprintf("%s@%s # TODO: use a release instead", pkg, version)
 			default:
-				return changed, fmt.Errorf("getting commit hash: %v", err)
+				return changed, fmt.Errorf("getting commit hash: %w", err)
 			}
 
 			wfb = replaceUses(wfb, uses, newUses)
@@ -421,7 +421,11 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return nil
 	}
 
-	if err := github.Commit(ctx, xr, opts.CommitMsg, "--all"); err != nil {
+	commitFlags := []string{"--all"}
+	if opts.SignedOff {
+		commitFlags = append(commitFlags, "-s")
+	}
+	if err := github.Commit(ctx, xr, opts.CommitMsg, commitFlags...); err != nil {
 		return err
 	}
 
@@ -537,7 +541,7 @@ func resolveCommitHashInRepository(ctx context.Context, repository iterator.Repo
 // hash, given an already-cloned repository. Extracted so it can be tested without
 // network access.
 func resolveCommitHashForVersion(ctx context.Context, xr iteratorexec.Execer, version string) (string, string, error) {
-	if _, err := xr.RunX(ctx, "git", "fetch", "--tags"); err != nil {
+	if _, err := xr.RunX(ctx, "git", "fetch", "--tags", "--no-recurse-submodules"); err != nil {
 		return "", "", fmt.Errorf("fetching tags: %w", err)
 	}
 
