@@ -61,6 +61,10 @@ type PatchOptions struct {
 	// TrustedOrgs is the list of GitHub organisations whose actions are left
 	// untouched.
 	TrustedOrgs []string
+	// NoOwnOrgTrust disables trusting the organisation owning the repository. By
+	// default the actions of that organisation using a branch (e.g. main,
+	// release/v1) are left untouched while the ones using a tag are pinned.
+	NoOwnOrgTrust bool
 	// IncludeActionDefinitions also pins the actions used in action definition
 	// files (action.yml/action.yaml in the repository root and in
 	// .github/actions/*). Disabled by default.

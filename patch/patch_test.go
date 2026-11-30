@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1044,4 +1045,110 @@ func TestResolveCommitHashForVersionRealGit(t *testing.T) {
 		_, _, err := resolveCommitHashForVersion(t.Context(), iteratorexec.NewExecer(clone), "v2")
 		require.ErrorIs(t, err, errUnresolvedVersion)
 	})
+}
+
+// withMockBranchRefs replaces the isBranchRef package variable for the duration
+// of the test, considering a branch the refs in the set, and returns the calls.
+func withMockBranchRefs(t *testing.T, branches ...string) *[]string {
+	t.Helper()
+	var calls []string
+	orig := isBranchRef
+	isBranchRef = func(_ context.Context, action, ref string) (bool, error) {
+		calls = append(calls, action+"@"+ref)
+		return slices.Contains(branches, ref), nil
+	}
+	t.Cleanup(func() { isBranchRef = orig })
+	return &calls
+}
+
+func TestPatchFSTrustTiers(t *testing.T) {
+	workflow := `jobs:
+  build:
+    steps:
+      - uses: auth0/own-action@main
+      - uses: auth0/own-action@main
+      - uses: auth0/other-action/sub@v1.2.3
+      - uses: chainguard/setup@v1.0.0
+      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: actions/checkout@v4.1.0
+`
+
+	mockResolver := func(t *testing.T) {
+		withMockResolver(t, func(_ context.Context, action, version string) (string, string, error) {
+			return mockHash, version, nil
+		})
+	}
+
+	run := func(t *testing.T, policy trustPolicy) string {
+		t.Helper()
+		fs := afero.NewMemMapFs()
+		setupWorkflow(t, fs, workflow)
+		_, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, policy, false)
+		require.NoError(t, err)
+		return readWorkflowContent(t, fs)
+	}
+
+	t.Run("own org keeps branches, pins tags, and everything else is pinned", func(t *testing.T) {
+		mockResolver(t)
+		calls := withMockBranchRefs(t, "main")
+
+		content := run(t, newTrustPolicy([]string{"chainguard"}, "auth0"))
+
+		require.Contains(t, content, "- uses: auth0/own-action@main\n")
+		require.Contains(t, content, "auth0/other-action/sub@"+mockHash+" # v1.2.3")
+		require.Contains(t, content, "- uses: chainguard/setup@v1.0.0\n")
+		require.Contains(t, content, "pypa/gh-action-pypi-publish@"+mockHash)
+		require.Contains(t, content, "actions/checkout@"+mockHash+" # v4.1.0")
+		// the ref of an action is only classified once
+		require.Equal(t, []string{"auth0/own-action@main", "auth0/other-action/sub@v1.2.3"}, *calls)
+	})
+
+	t.Run("without an own org branches are pinned too", func(t *testing.T) {
+		mockResolver(t)
+		calls := withMockBranchRefs(t, "main")
+
+		content := run(t, newTrustPolicy(nil, ""))
+
+		require.Contains(t, content, "auth0/own-action@"+mockHash)
+		require.Empty(t, *calls)
+	})
+
+	t.Run("an explicitly trusted own org keeps its tags", func(t *testing.T) {
+		mockResolver(t)
+		withMockBranchRefs(t, "main")
+
+		content := run(t, newTrustPolicy([]string{"auth0"}, "auth0"))
+
+		require.Contains(t, content, "- uses: auth0/other-action/sub@v1.2.3\n")
+	})
+
+	t.Run("an own org action already pinned is not classified", func(t *testing.T) {
+		mockResolver(t)
+		calls := withMockBranchRefs(t)
+		fs := afero.NewMemMapFs()
+		setupWorkflow(t, fs, "jobs:\n  build:\n    steps:\n      - uses: auth0/own-action@"+mockHash+"\n")
+
+		changed, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, newTrustPolicy(nil, "auth0"), false)
+		require.NoError(t, err)
+		require.Empty(t, changed)
+		require.Empty(t, *calls)
+	})
+
+	t.Run("a failure classifying the ref is returned", func(t *testing.T) {
+		mockResolver(t)
+		orig := isBranchRef
+		isBranchRef = func(context.Context, string, string) (bool, error) { return false, errors.New("api down") }
+		t.Cleanup(func() { isBranchRef = orig })
+
+		fs := afero.NewMemMapFs()
+		setupWorkflow(t, fs, workflow)
+		_, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, newTrustPolicy(nil, "auth0"), false)
+		require.ErrorContains(t, err, "api down")
+	})
+}
+
+func TestOwnOrg(t *testing.T) {
+	require.Equal(t, "auth0", ownOrg("auth0/auth0-python", PatchOptions{}))
+	require.Empty(t, ownOrg("auth0/auth0-python", PatchOptions{NoOwnOrgTrust: true}))
+	require.Empty(t, ownOrg("no-owner", PatchOptions{}))
 }
