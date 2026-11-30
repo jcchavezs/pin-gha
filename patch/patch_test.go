@@ -881,7 +881,7 @@ func TestPatchFSActionDefinitions(t *testing.T) {
 
 	t.Run("pinned when enabled", func(t *testing.T) {
 		fs := setup(t)
-		changed, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, nil, true)
+		changed, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, trustPolicy{}, true)
 		require.NoError(t, err)
 		require.Equal(t, []string{"action.yml", ".github/actions/foo/action.yaml"}, changed)
 		b, _ := afero.ReadFile(fs, "action.yml")

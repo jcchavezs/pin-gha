@@ -126,7 +126,7 @@ func normalizeRepositoryName(repo string) string {
 // LocalRepository processes a local repository at the given path. This is used for testing and can also be used by users who want to apply the patch to a local repository without creating a PR.
 func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOptions) error {
 	opts = opts.withDefaults()
-	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), opts.TrustedOrgs, opts.IncludeActionDefinitions)
+	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs), opts.IncludeActionDefinitions)
 	for _, f := range changed {
 		opts.OnFileChanged(ctx, f)
 	}
@@ -137,7 +137,7 @@ func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOption
 // FS and returns the paths of the files whose content changed. This is used for
 // testing.
 func patchLocalRepositoryFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs []string) ([]string, error) {
-	return patchFS(ctx, logger, fs, trustedOrgs, false)
+	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs), false)
 }
 
 // actionDefinitionPaths returns the action definition files (action.yml and
@@ -194,7 +194,7 @@ func pinnableFiles(fs afero.Fs, includeActions bool) ([]string, error) {
 
 // patchFS pins the actions used in the workflow files and, if includeActions is
 // set, in the action definition files too.
-func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs []string, includeActions bool) ([]string, error) {
+func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, includeActions bool) ([]string, error) {
 	var changed []string
 	today := time.Now().Format("2006-01-02")
 	filePaths, err := pinnableFiles(fs, includeActions)
@@ -236,14 +236,7 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs 
 				continue
 			}
 
-			isTrusted := false
-			for _, org := range trustedOrgs {
-				if strings.HasPrefix(uses, org+"/") {
-					isTrusted = true
-					break
-				}
-			}
-			if isTrusted {
+			if policy.isTrusted(uses) {
 				wfLogger.Debug("Skipping trusted action", "uses", uses)
 				continue
 			}
@@ -350,7 +343,7 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return nil
 	}
 
-	if _, err := patchFS(ctx, rLogger, fs, opts.TrustedOrgs, opts.IncludeActionDefinitions); err != nil {
+	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs), opts.IncludeActionDefinitions); err != nil {
 		return err
 	}
 
