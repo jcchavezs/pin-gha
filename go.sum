@@ -13,8 +13,8 @@ github.com/google/pprof v0.0.0-20260402051712-545e8a4df936 h1:EwtI+Al+DeppwYX2oX
 github.com/google/pprof v0.0.0-20260402051712-545e8a4df936/go.mod h1:MxpfABSjhmINe3F1It9d+8exIHFvUqtLIRCdOGNXqiI=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
-github.com/jcchavezs/gh-iterator v0.9.1-0.20261126220854-b46aa74fc2f7 h1:aRfa7q8ZHv3CZOpmjAVdSxvyZI3cU2aEbA3ngypToDA=
-github.com/jcchavezs/gh-iterator v0.9.1-0.20261126220854-b46aa74fc2f7/go.mod h1:MCZ0AuWd+8D4CRwKfk83s35k68dHqiwjE8eg/VAcceU=
+github.com/jcchavezs/gh-iterator v0.10.0 h1:zMajIXiwBYeJj5EPmUxTe6Q8HqRygxztx1qUOE9jOYk=
+github.com/jcchavezs/gh-iterator v0.10.0/go.mod h1:MCZ0AuWd+8D4CRwKfk83s35k68dHqiwjE8eg/VAcceU=
 github.com/onsi/ginkgo/v2 v2.29.0 h1:rfh+ZFjgJhYWRoIqVf3Uwx/W20yLrcrE2h2GmYVRaag=
 github.com/onsi/ginkgo/v2 v2.29.0/go.mod h1:+aXOY+vzZ5mu2iI2HpTZUPmM//oQfsNFX6gU9kNcA44=
 github.com/onsi/gomega v1.41.0 h1:OwKp4pXNgVxf6sCplzYo794OFNuoL2q2SBMU5NSWOjA=
