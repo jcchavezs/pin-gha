@@ -7,7 +7,7 @@ import (
 )
 
 func TestTrustPolicyIsTrusted(t *testing.T) {
-	policy := newTrustPolicy([]string{"chainguard", "Auth0"})
+	policy := newTrustPolicy([]string{"chainguard", "Auth0"}, "")
 
 	tests := []struct {
 		uses string
@@ -30,4 +30,12 @@ func TestTrustPolicyIsTrusted(t *testing.T) {
 	t.Run("empty policy trusts nothing", func(t *testing.T) {
 		require.False(t, trustPolicy{}.isTrusted("actions/checkout@v4"))
 	})
+}
+
+func TestTrustPolicyIsOwnOrg(t *testing.T) {
+	policy := newTrustPolicy(nil, "Auth0")
+	require.True(t, policy.isOwnOrg("auth0/repo/.github/workflows/build.yml@main"))
+	require.False(t, policy.isOwnOrg("auth0-lab/repo@main"))
+	require.False(t, policy.isOwnOrg("actions/checkout@v4"))
+	require.False(t, newTrustPolicy(nil, "").isOwnOrg("auth0/repo@main"))
 }
