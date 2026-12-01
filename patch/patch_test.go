@@ -479,6 +479,17 @@ func TestPatchLocalRepositoryFS(t *testing.T) {
 		require.Contains(t, readWorkflowContent(t, fs), "actions/checkout@v4 # TODO: use a release instead")
 	})
 
+	t.Run("wrapped unresolved version adds inline todo comment", func(t *testing.T) {
+		fs := afero.NewMemMapFs()
+		const content = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n"
+		setupWorkflow(t, fs, content)
+		withMockResolver(t, func(_ context.Context, _, _ string) (string, string, error) {
+			return "", "", fmt.Errorf("processing %q: %w", "actions/checkout", errUnresolvedVersion)
+		})
+		require.NoError(t, patchLocalRepositoryFSErr(t.Context(), slog.New(slog.DiscardHandler), fs, nil))
+		require.Contains(t, readWorkflowContent(t, fs), "actions/checkout@v4 # TODO: use a release instead")
+	})
+
 	t.Run("resolver error is propagated", func(t *testing.T) {
 		fs := afero.NewMemMapFs()
 		const content = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n"

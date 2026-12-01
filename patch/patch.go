@@ -308,8 +308,8 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 
 			var newUses string
 			resolvedHash, resolvedVersion, err := resolveCommitHash(ctx, pkg, version)
-			switch err {
-			case nil:
+			switch {
+			case err == nil:
 				if resolvedVersion == "master" || resolvedVersion == "main" {
 					newUses = fmt.Sprintf("%s@%s # %s on %s, TODO: use a release instead", pkg, resolvedHash, resolvedVersion, today)
 				} else if strings.Count(resolvedVersion, ".") < 2 {
@@ -317,7 +317,7 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 				} else {
 					newUses = fmt.Sprintf("%s@%s # %s", pkg, resolvedHash, resolvedVersion)
 				}
-			case errUnresolvedVersion:
+			case errors.Is(err, errUnresolvedVersion):
 				newUses = fmt.Sprintf("%s@%s # TODO: use a release instead", pkg, version)
 			default:
 				return changed, fmt.Errorf("getting commit hash: %w", err)
