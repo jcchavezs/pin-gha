@@ -1152,3 +1152,50 @@ func TestOwnOrg(t *testing.T) {
 	require.Empty(t, ownOrg("auth0/auth0-python", PatchOptions{NoOwnOrgTrust: true}))
 	require.Empty(t, ownOrg("no-owner", PatchOptions{}))
 }
+
+func TestPatchRepository_PRUpdated(t *testing.T) {
+	const prURL = "https://github.com/org/repo/pull/1"
+
+	cases := []struct {
+		name        string
+		prExists    bool
+		wantUpdated bool
+	}{
+		{"new PR", false, false},
+		{"existing PR", true, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			xr := mock.Execer{
+				GenerateFSFn: func() afero.Fs { return workflowMemFS() },
+				RunFn: func(_ context.Context, command string, args ...string) (iteratorexec.Result, error) {
+					switch {
+					case command == "git" && args[0] == "status":
+						return iteratorexec.Result{Stdout: "M  .github/workflows/ci.yml\n"}, nil
+					case command == "gh" && args[0] == "pr" && args[1] == "view":
+						if tc.prExists {
+							return iteratorexec.Result{Stdout: `{"url":"` + prURL + `","state":"OPEN","isDraft":false}`}, nil
+						}
+						return iteratorexec.Result{ExitCode: 1}, nil
+					}
+					return iteratorexec.Result{}, fmt.Errorf("unexpected Run call: %s %v", command, args)
+				},
+				RunXFn: func(_ context.Context, command string, args ...string) (string, error) {
+					if command == "gh" && args[1] == "create" {
+						return prURL + "\n", nil
+					}
+					return "", nil
+				},
+			}
+
+			var got PRDetails
+			opts := PatchOptions{
+				OnPRCreated: func(_ context.Context, _ string, d PRDetails) { got = d },
+			}.withDefaults()
+
+			require.NoError(t, patchRepository(context.Background(), slog.New(slog.DiscardHandler), nonEmptyRepository, xr, opts))
+			require.Equal(t, PRDetails{URL: prURL, Updated: tc.wantUpdated}, got)
+		})
+	}
+}

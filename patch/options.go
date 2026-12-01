@@ -9,8 +9,11 @@ const defaultTagetBranch = "pin-gha"
 
 const defaultCommitMsg = "chore(sec|gha): uses pinned versions of github actions"
 
+// PRDetails describes the pull request of a repository.
 type PRDetails struct {
 	URL string
+	// Updated is true when the pull request already existed and it was updated instead of created.
+	Updated bool
 }
 
 // DryRunDetails describes the changes that would have been pushed in a dry run.
@@ -79,13 +82,15 @@ type PatchOptions struct {
 
 	// OnRepositoryErr is a callback that will be called when an error occurs while processing a repository.
 	// The error returned by this callback will be considered the final error for that repository, and it will be returned by the patching functions.
+	// It also receives the errors happening before the repository is processed, e.g. cloning it. Returning nil skips the repository.
 	// If this callback is not set, any error will be returned as-is.
 	OnRepositoryErr func(context.Context, string, error) error
 
 	// OnRepositorySkipped is a callback that will be called when a repository is skipped, with the reason for skipping.
 	OnRepositorySkipped func(context.Context, string, SkippedReason)
 
-	// OnPRCreated is a callback that will be called when a PR is created.
+	// OnPRCreated is a callback that will be called when a PR is created or, if it already
+	// existed, updated (see PRDetails.Updated).
 	OnPRCreated func(context.Context, string, PRDetails)
 
 	// OnDryRunChanges is called, only in dry-run mode, for each repository that would have been changed.

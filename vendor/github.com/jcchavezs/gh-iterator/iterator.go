@@ -67,7 +67,7 @@ func init() {
 // - repository is the representation of the repository.
 // - xr is an exec.Execer to run commands. With the Run* functions it runs in the clone,
 // with the View* functions there is no clone and `GH_REPO` is set to the repository.
-// Returning an error aborts the whole run.
+// Returning an error aborts the whole run, unless Options.OnRepositoryErr decides otherwise.
 type Processor func(ctx context.Context, repository Repository, xr exec.Execer) error
 
 // CloneCacheKey is a function to generate a cache key for a repository clone.
@@ -114,6 +114,13 @@ type Options struct {
 	LogHandler slog.Handler
 	// ContextEnricher is a function to enrich the context before processing a repository.
 	ContextEnricher func(context.Context, Repository) context.Context
+	// GitRetry configures the retries of the clone's git fetch and checkout on transient network
+	// errors. Defaults to 3 attempts, see exec.GitRetryOptions.
+	GitRetry exec.GitRetryOptions
+	// OnRepositoryErr is called when cloning or processing a repository fails. Returning nil skips
+	// the repository and continues the run, returning an error aborts it. When nil, any error aborts.
+	// It may be called concurrently and is not used by RunForRepository.
+	OnRepositoryErr func(context.Context, Repository, error) error
 }
 
 const (
@@ -555,8 +562,14 @@ func runForReposConcurrently(
 							continue
 						}
 
-						errC <- fmt.Errorf("processing %q: %w", repo.Name, err)
-						return
+						if opts.OnRepositoryErr != nil && ctx.Err() == nil {
+							err = opts.OnRepositoryErr(ctx, repo, err)
+						}
+
+						if err != nil {
+							errC <- fmt.Errorf("processing %q: %w", repo.Name, err)
+							return
+						}
 					}
 				}
 			}
@@ -888,11 +901,20 @@ func cloneRepository(ctx context.Context, repo Repository, repoDir string, opts 
 		return errNoDefaultBranch
 	}
 
-	if _, err := xr.RunX(ctx, "git", fetchArgs(opts.FetchDepth, fetchRef, len(opts.CloningSubset) > 0)...); err != nil {
+	// the checkout of a blobless clone downloads the blobs lazily so it needs the network too.
+	err := exec.RetryOnGitTransient(ctx, xr, opts.GitRetry, func() error {
+		_, err := xr.RunX(ctx, "git", fetchArgs(opts.FetchDepth, fetchRef, len(opts.CloningSubset) > 0)...)
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("fetching %s: %w", fetchRef, err)
 	}
 
-	if _, err := xr.RunX(ctx, "git", "checkout", checkoutRef); err != nil {
+	err = exec.RetryOnGitTransient(ctx, xr, opts.GitRetry, func() error {
+		_, err := xr.RunX(ctx, "git", "checkout", checkoutRef)
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("checking out HEAD: %w", err)
 	}
 

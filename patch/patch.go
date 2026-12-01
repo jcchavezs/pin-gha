@@ -76,7 +76,9 @@ func Owner(ctx context.Context, owner string, opts PatchOptions) error {
 		Page:             iterator.AllPages,
 	}, func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
 		if err := patchRepository(ctx, slog.New(opts.LogHandler), repository, xr, opts); err != nil {
-			return opts.OnRepositoryErr(ctx, repository.Name, err)
+			if err := opts.OnRepositoryErr(ctx, repository.Name, err); err != nil {
+				return handledError{err}
+			}
 		}
 
 		return nil
@@ -84,10 +86,25 @@ func Owner(ctx context.Context, owner string, opts PatchOptions) error {
 		UseHTTPS:      true,
 		LogHandler:    opts.LogHandler,
 		CloningSubset: cloningSubset(opts),
+		// covers the failures happening before the processor runs, e.g. cloning the repository.
+		OnRepositoryErr: func(ctx context.Context, repository iterator.Repository, err error) error {
+			if errors.As(err, &handledError{}) {
+				return err
+			}
+
+			return opts.OnRepositoryErr(ctx, repository.Name, err)
+		},
 	})
 
 	return err
 }
+
+// handledError marks an error that already went through PatchOptions.OnRepositoryErr so it
+// is not passed to it a second time by the iterator.
+type handledError struct{ err error }
+
+func (e handledError) Error() string { return e.err.Error() }
+func (e handledError) Unwrap() error { return e.err }
 
 // Repository processes a single repository.
 func Repository(ctx context.Context, repo string, opts PatchOptions) error {
@@ -447,7 +464,7 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return err
 	}
 
-	prURL, _, err := github.CreatePRIfNotExist(ctx, xr, github.PROptions{
+	prURL, isNewPR, err := github.CreatePRIfNotExist(ctx, xr, github.PROptions{
 		Title: opts.CommitMsg,
 		Body:  opts.PRBody + prSignature,
 		Head:  head,
@@ -457,10 +474,15 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return err
 	}
 
-	logger.Info("PR created", "url", prURL)
+	if isNewPR {
+		logger.Info("PR created", "url", prURL)
+	} else {
+		logger.Info("PR updated", "url", prURL)
+	}
 
 	opts.OnPRCreated(ctx, repo, PRDetails{
-		URL: prURL,
+		URL:     prURL,
+		Updated: !isNewPR,
 	})
 
 	return nil
