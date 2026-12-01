@@ -859,7 +859,7 @@ func TestPatchRepository_DryRun_NoChanges(t *testing.T) {
 
 	var skipped SkippedReason
 	opts := PatchOptions{
-		DryRun: true,
+		DryRun:              true,
 		OnRepositorySkipped: func(_ context.Context, _ string, r SkippedReason) { skipped = r },
 		OnDryRunChanges: func(context.Context, string, DryRunDetails) {
 			require.Fail(t, "no dry-run details expected when already pinned")
