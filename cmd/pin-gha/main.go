@@ -69,6 +69,11 @@ var repositoryCmd = &cobra.Command{
 				cmd.Printf("Repository %q skipped: %s\n", repo, reason.String())
 			},
 			OnPRCreated: func(ctx context.Context, repo string, p patch.PRDetails) {
+				if p.Updated {
+					cmd.Printf("PR updated for repository %q: %s\n", repo, p.URL)
+					return
+				}
+
 				cmd.Printf("PR created for repository %q: %s\n", repo, p.URL)
 			},
 		})
@@ -97,6 +102,7 @@ var ownerCmd = &cobra.Command{
 			DryRun:                   patchFlags.dryRun,
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
+			Workers:                  patchFlags.workers,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
 			},
@@ -112,6 +118,11 @@ var ownerCmd = &cobra.Command{
 				cmd.Printf("Repository %q skipped: %s\n", repo, reason.String())
 			},
 			OnPRCreated: func(ctx context.Context, repo string, p patch.PRDetails) {
+				if p.Updated {
+					cmd.Printf("PR updated for repository %q: %s\n", repo, p.URL)
+					return
+				}
+
 				cmd.Printf("PR created for repository %q: %s\n", repo, p.URL)
 			},
 		})

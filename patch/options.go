@@ -9,8 +9,11 @@ const defaultTagetBranch = "pin-gha"
 
 const defaultCommitMsg = "chore(sec|gha): uses pinned versions of github actions"
 
+// PRDetails describes the pull request of a repository.
 type PRDetails struct {
 	URL string
+	// Updated is true when the pull request already existed and it was updated instead of created.
+	Updated bool
 }
 
 // DryRunDetails describes the changes that would have been pushed in a dry run.
@@ -30,6 +33,7 @@ const (
 	SkippedReasonEmptyRepository
 	SkippedReasonAlreadyPinned
 	SkippedReasonNoWorkflows
+	SkippedReasonUnchangedPR
 )
 
 func (r SkippedReason) String() string {
@@ -40,6 +44,8 @@ func (r SkippedReason) String() string {
 		return "already pinned actions"
 	case SkippedReasonNoWorkflows:
 		return "no workflows found"
+	case SkippedReasonUnchangedPR:
+		return "an open PR already has these changes"
 	default:
 		return "unknown reason"
 	}
@@ -71,6 +77,9 @@ type PatchOptions struct {
 	// files (action.yml/action.yaml in the repository root and in
 	// .github/actions/*). Disabled by default.
 	IncludeActionDefinitions bool
+	// Workers is the number of repositories processed concurrently by Owner. Defaults to 10 when 0.
+	// Lower it if GitHub resets the connections.
+	Workers int
 	// CommitMsg is the commit message used when committing the pinned actions.
 	// Defaults to "chore(security): uses pinned versions of actions" when empty.
 	CommitMsg string
@@ -79,13 +88,15 @@ type PatchOptions struct {
 
 	// OnRepositoryErr is a callback that will be called when an error occurs while processing a repository.
 	// The error returned by this callback will be considered the final error for that repository, and it will be returned by the patching functions.
+	// It also receives the errors happening before the repository is processed, e.g. cloning it. Returning nil skips the repository.
 	// If this callback is not set, any error will be returned as-is.
 	OnRepositoryErr func(context.Context, string, error) error
 
 	// OnRepositorySkipped is a callback that will be called when a repository is skipped, with the reason for skipping.
 	OnRepositorySkipped func(context.Context, string, SkippedReason)
 
-	// OnPRCreated is a callback that will be called when a PR is created.
+	// OnPRCreated is a callback that will be called when a PR is created or, if it already
+	// existed, updated (see PRDetails.Updated).
 	OnPRCreated func(context.Context, string, PRDetails)
 
 	// OnDryRunChanges is called, only in dry-run mode, for each repository that would have been changed.

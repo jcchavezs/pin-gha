@@ -76,18 +76,36 @@ func Owner(ctx context.Context, owner string, opts PatchOptions) error {
 		Page:             iterator.AllPages,
 	}, func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
 		if err := patchRepository(ctx, slog.New(opts.LogHandler), repository, xr, opts); err != nil {
-			return opts.OnRepositoryErr(ctx, repository.Name, err)
+			if err := opts.OnRepositoryErr(ctx, repository.Name, err); err != nil {
+				return handledError{err}
+			}
 		}
 
 		return nil
 	}, iterator.Options{
-		UseHTTPS:      true,
-		LogHandler:    opts.LogHandler,
-		CloningSubset: cloningSubset(opts),
+		UseHTTPS:        true,
+		NumberOfWorkers: opts.Workers,
+		LogHandler:      opts.LogHandler,
+		CloningSubset:   cloningSubset(opts),
+		// covers the failures happening before the processor runs, e.g. cloning the repository.
+		OnRepositoryErr: func(ctx context.Context, repository iterator.Repository, err error) error {
+			if errors.As(err, &handledError{}) {
+				return err
+			}
+
+			return opts.OnRepositoryErr(ctx, repository.Name, err)
+		},
 	})
 
 	return err
 }
+
+// handledError marks an error that already went through PatchOptions.OnRepositoryErr so it
+// is not passed to it a second time by the iterator.
+type handledError struct{ err error }
+
+func (e handledError) Error() string { return e.err.Error() }
+func (e handledError) Unwrap() error { return e.err }
 
 // Repository processes a single repository.
 func Repository(ctx context.Context, repo string, opts PatchOptions) error {
@@ -289,8 +307,8 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 
 			var newUses string
 			resolvedHash, resolvedVersion, err := resolveCommitHash(ctx, pkg, version)
-			switch err {
-			case nil:
+			switch {
+			case err == nil:
 				if resolvedVersion == "master" || resolvedVersion == "main" {
 					newUses = fmt.Sprintf("%s@%s # %s on %s, TODO: use a release instead", pkg, resolvedHash, resolvedVersion, today)
 				} else if strings.Count(resolvedVersion, ".") < 2 {
@@ -298,7 +316,7 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 				} else {
 					newUses = fmt.Sprintf("%s@%s # %s", pkg, resolvedHash, resolvedVersion)
 				}
-			case errUnresolvedVersion:
+			case errors.Is(err, errUnresolvedVersion):
 				newUses = fmt.Sprintf("%s@%s # TODO: use a release instead", pkg, version)
 			default:
 				return changed, fmt.Errorf("getting commit hash: %w", err)
@@ -399,11 +417,14 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 	if opts.IncludeActionDefinitions {
 		addPaths = cloningSubset(opts)
 	}
+	var changedPaths []string
 	for _, addPath := range addPaths {
 		// git add fails on a pathspec that does not exist, e.g. a repository without .github/actions.
 		if exists, _ := afero.Exists(fs, addPath); !exists {
 			continue
 		}
+
+		changedPaths = append(changedPaths, addPath)
 
 		if err := github.AddFiles(ctx, xr, addPath); err != nil {
 			return err
@@ -429,6 +450,13 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return err
 	}
 
+	// a fork has its own branch, which is not the one checked here.
+	if !opts.NeedsFork && hasUpToDatePR(ctx, xr, opts.TargetBranch, changedPaths) {
+		rLogger.Info("An open PR already has these changes, skipping", "branch", opts.TargetBranch)
+		opts.OnRepositorySkipped(ctx, repo, SkippedReasonUnchangedPR)
+		return nil
+	}
+
 	head := opts.TargetBranch
 	if opts.NeedsFork {
 		logger.Debug("Forking repository and adding remote")
@@ -447,7 +475,7 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return err
 	}
 
-	prURL, _, err := github.CreatePRIfNotExist(ctx, xr, github.PROptions{
+	prURL, isNewPR, err := github.CreatePRIfNotExist(ctx, xr, github.PROptions{
 		Title: opts.CommitMsg,
 		Body:  opts.PRBody + prSignature,
 		Head:  head,
@@ -457,10 +485,15 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return err
 	}
 
-	logger.Info("PR created", "url", prURL)
+	if isNewPR {
+		logger.Info("PR created", "url", prURL)
+	} else {
+		logger.Info("PR updated", "url", prURL)
+	}
 
 	opts.OnPRCreated(ctx, repo, PRDetails{
-		URL: prURL,
+		URL:     prURL,
+		Updated: !isNewPR,
 	})
 
 	return nil
@@ -488,7 +521,7 @@ var errUnresolvedVersion = errors.New("unresolved version")
 
 // resolveCommitHash is a package-level variable so tests can inject a mock
 // without running real git commands.
-var resolveCommitHash = ResolveCommitHashForAction
+var resolveCommitHash = cachedResolveCommitHash
 
 // actionRepository returns the organization/repository of an action. If the
 // action is not in the root of the repository the action name includes the
@@ -515,13 +548,15 @@ func ResolveCommitHashForAction(ctx context.Context, action, version string) (st
 		resolvedVersion string
 		err             error
 	)
-	err = iterator.RunForRepository(ctx, actionRepo, func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
-		hash, resolvedVersion, err = resolveCommitHashInRepository(ctx, repository, xr, version)
-		return err
-	}, iterator.Options{
-		UseHTTPS:      true,
-		CloningSubset: []string{"README.md"},
-		LogHandler:    slog.Default().Handler(),
+	err = retryOnRateLimit(ctx, func() error {
+		return iterator.RunForRepository(ctx, actionRepo, func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
+			hash, resolvedVersion, err = resolveCommitHashInRepository(ctx, repository, xr, version)
+			return err
+		}, iterator.Options{
+			UseHTTPS:      true,
+			CloningSubset: []string{"README.md"},
+			LogHandler:    slog.Default().Handler(),
+		})
 	})
 
 	return hash, resolvedVersion, err

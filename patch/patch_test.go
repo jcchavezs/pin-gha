@@ -479,6 +479,17 @@ func TestPatchLocalRepositoryFS(t *testing.T) {
 		require.Contains(t, readWorkflowContent(t, fs), "actions/checkout@v4 # TODO: use a release instead")
 	})
 
+	t.Run("wrapped unresolved version adds inline todo comment", func(t *testing.T) {
+		fs := afero.NewMemMapFs()
+		const content = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n"
+		setupWorkflow(t, fs, content)
+		withMockResolver(t, func(_ context.Context, _, _ string) (string, string, error) {
+			return "", "", fmt.Errorf("processing %q: %w", "actions/checkout", errUnresolvedVersion)
+		})
+		require.NoError(t, patchLocalRepositoryFSErr(t.Context(), slog.New(slog.DiscardHandler), fs, nil))
+		require.Contains(t, readWorkflowContent(t, fs), "actions/checkout@v4 # TODO: use a release instead")
+	})
+
 	t.Run("resolver error is propagated", func(t *testing.T) {
 		fs := afero.NewMemMapFs()
 		const content = "jobs:\n  build:\n    steps:\n      - uses: actions/checkout@v4\n"
@@ -848,7 +859,7 @@ func TestPatchRepository_DryRun_NoChanges(t *testing.T) {
 
 	var skipped SkippedReason
 	opts := PatchOptions{
-		DryRun: true,
+		DryRun:              true,
 		OnRepositorySkipped: func(_ context.Context, _ string, r SkippedReason) { skipped = r },
 		OnDryRunChanges: func(context.Context, string, DryRunDetails) {
 			require.Fail(t, "no dry-run details expected when already pinned")
@@ -1151,4 +1162,113 @@ func TestOwnOrg(t *testing.T) {
 	require.Equal(t, "auth0", ownOrg("auth0/auth0-python", PatchOptions{}))
 	require.Empty(t, ownOrg("auth0/auth0-python", PatchOptions{NoOwnOrgTrust: true}))
 	require.Empty(t, ownOrg("no-owner", PatchOptions{}))
+}
+
+func TestPatchRepository_PRUpdated(t *testing.T) {
+	const prURL = "https://github.com/org/repo/pull/1"
+
+	cases := []struct {
+		name        string
+		prExists    bool
+		wantUpdated bool
+	}{
+		{"new PR", false, false},
+		{"existing PR", true, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			xr := mock.Execer{
+				GenerateFSFn: func() afero.Fs { return workflowMemFS() },
+				RunFn: func(_ context.Context, command string, args ...string) (iteratorexec.Result, error) {
+					switch {
+					case command == "git" && args[0] == "status":
+						return iteratorexec.Result{Stdout: "M  .github/workflows/ci.yml\n"}, nil
+					case command == "gh" && args[0] == "pr" && args[1] == "view":
+						if tc.prExists {
+							return iteratorexec.Result{Stdout: `{"url":"` + prURL + `","state":"OPEN","isDraft":false}`}, nil
+						}
+						return iteratorexec.Result{ExitCode: 1}, nil
+					}
+					return iteratorexec.Result{}, fmt.Errorf("unexpected Run call: %s %v", command, args)
+				},
+				RunXFn: func(_ context.Context, command string, args ...string) (string, error) {
+					if command == "gh" && args[1] == "create" {
+						return prURL + "\n", nil
+					}
+					return "", nil
+				},
+			}
+
+			var got PRDetails
+			opts := PatchOptions{
+				OnPRCreated: func(_ context.Context, _ string, d PRDetails) { got = d },
+			}.withDefaults()
+
+			require.NoError(t, patchRepository(context.Background(), slog.New(slog.DiscardHandler), nonEmptyRepository, xr, opts))
+			require.Equal(t, PRDetails{URL: prURL, Updated: tc.wantUpdated}, got)
+		})
+	}
+}
+
+func TestPatchRepository_UpToDatePR(t *testing.T) {
+	const prURL = "https://github.com/org/repo/pull/1"
+
+	cases := []struct {
+		name       string
+		remoteTree string
+		prState    string
+		wantSkip   bool
+	}{
+		{"same content and open PR", "tree-a", "OPEN", true},
+		{"different content", "tree-b", "OPEN", false},
+		{"closed PR", "tree-a", "CLOSED", false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var pushed bool
+			xr := mock.Execer{
+				GenerateFSFn: func() afero.Fs { return workflowMemFS() },
+				RunFn: func(_ context.Context, command string, args ...string) (iteratorexec.Result, error) {
+					switch {
+					case command == "git" && args[0] == "status":
+						return iteratorexec.Result{Stdout: "M  .github/workflows/ci.yml\n"}, nil
+					case command == "git" && args[0] == "ls-remote":
+						return iteratorexec.Result{Stdout: "abc\trefs/heads/" + defaultTagetBranch + "\n"}, nil
+					case command == "gh" && args[1] == "view":
+						return iteratorexec.Result{Stdout: `{"url":"` + prURL + `","state":"` + tc.prState + `","isDraft":false}`}, nil
+					}
+					return iteratorexec.Result{}, fmt.Errorf("unexpected Run call: %s %v", command, args)
+				},
+				RunXFn: func(_ context.Context, command string, args ...string) (string, error) {
+					switch {
+					case command == "git" && args[0] == "rev-parse" && args[1] == "HEAD:.github/workflows":
+						return "tree-a\n", nil
+					case command == "git" && args[0] == "rev-parse" && args[1] == "FETCH_HEAD:.github/workflows":
+						return tc.remoteTree + "\n", nil
+					case command == "git" && args[0] == "push":
+						pushed = true
+					case command == "gh" && args[1] == "create":
+						return prURL + "\n", nil
+					}
+					return "", nil
+				},
+			}
+
+			var skipped SkippedReason
+			opts := PatchOptions{
+				OnRepositorySkipped: func(_ context.Context, _ string, r SkippedReason) { skipped = r },
+			}.withDefaults()
+
+			require.NoError(t, patchRepository(context.Background(), slog.New(slog.DiscardHandler), nonEmptyRepository, xr, opts))
+			if tc.wantSkip {
+				require.Equal(t, SkippedReasonUnchangedPR, skipped)
+				require.False(t, pushed)
+			} else {
+				require.NotEqual(t, SkippedReasonUnchangedPR, skipped)
+				require.True(t, pushed)
+			}
+		})
+	}
 }
