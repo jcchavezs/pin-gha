@@ -417,11 +417,14 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 	if opts.IncludeActionDefinitions {
 		addPaths = cloningSubset(opts)
 	}
+	var changedPaths []string
 	for _, addPath := range addPaths {
 		// git add fails on a pathspec that does not exist, e.g. a repository without .github/actions.
 		if exists, _ := afero.Exists(fs, addPath); !exists {
 			continue
 		}
+
+		changedPaths = append(changedPaths, addPath)
 
 		if err := github.AddFiles(ctx, xr, addPath); err != nil {
 			return err
@@ -445,6 +448,13 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 	}
 	if err := github.Commit(ctx, xr, opts.CommitMsg, commitFlags...); err != nil {
 		return err
+	}
+
+	// a fork has its own branch, which is not the one checked here.
+	if !opts.NeedsFork && hasUpToDatePR(ctx, xr, opts.TargetBranch, changedPaths) {
+		rLogger.Info("An open PR already has these changes, skipping", "branch", opts.TargetBranch)
+		opts.OnRepositorySkipped(ctx, repo, SkippedReasonUnchangedPR)
+		return nil
 	}
 
 	head := opts.TargetBranch

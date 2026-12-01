@@ -33,6 +33,7 @@ const (
 	SkippedReasonEmptyRepository
 	SkippedReasonAlreadyPinned
 	SkippedReasonNoWorkflows
+	SkippedReasonUnchangedPR
 )
 
 func (r SkippedReason) String() string {
@@ -43,6 +44,8 @@ func (r SkippedReason) String() string {
 		return "already pinned actions"
 	case SkippedReasonNoWorkflows:
 		return "no workflows found"
+	case SkippedReasonUnchangedPR:
+		return "an open PR already has these changes"
 	default:
 		return "unknown reason"
 	}

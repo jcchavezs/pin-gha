@@ -15,7 +15,7 @@ const (
 	maxRateLimitAttempts = 4
 	// maxRateLimitWait is the longest we wait for a rate limit to lift. A primary limit that
 	// resets later than that is returned as an error instead.
-	maxRateLimitWait = 2 * time.Minute
+	maxRateLimitWait = 15 * time.Minute
 	minRateLimitWait = 5 * time.Second
 	// unknownRateLimitWait is used when the reset time of the limit can't be retrieved, e.g. a
 	// secondary rate limit.
