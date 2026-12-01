@@ -83,10 +83,10 @@ func Owner(ctx context.Context, owner string, opts PatchOptions) error {
 
 		return nil
 	}, iterator.Options{
-		UseHTTPS:      true,
-		ForceHTTP11:   opts.ForceHTTP11,
-		LogHandler:    opts.LogHandler,
-		CloningSubset: cloningSubset(opts),
+		UseHTTPS:        true,
+		NumberOfWorkers: opts.Workers,
+		LogHandler:      opts.LogHandler,
+		CloningSubset:   cloningSubset(opts),
 		// covers the failures happening before the processor runs, e.g. cloning the repository.
 		OnRepositoryErr: func(ctx context.Context, repository iterator.Repository, err error) error {
 			if errors.As(err, &handledError{}) {
@@ -123,7 +123,6 @@ func Repository(ctx context.Context, repo string, opts PatchOptions) error {
 		return nil
 	}, iterator.Options{
 		UseHTTPS:      true,
-		ForceHTTP11:   opts.ForceHTTP11,
 		LogHandler:    opts.LogHandler,
 		CloningSubset: cloningSubset(opts),
 	})

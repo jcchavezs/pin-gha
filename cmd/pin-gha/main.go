@@ -62,7 +62,6 @@ var repositoryCmd = &cobra.Command{
 			DryRun:                   patchFlags.dryRun,
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
-			ForceHTTP11:              patchFlags.forceHTTP11,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
 			},
@@ -102,7 +101,7 @@ var ownerCmd = &cobra.Command{
 			DryRun:                   patchFlags.dryRun,
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
-			ForceHTTP11:              patchFlags.forceHTTP11,
+			Workers:                  patchFlags.workers,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
 			},
