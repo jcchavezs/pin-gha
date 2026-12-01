@@ -84,6 +84,7 @@ func Owner(ctx context.Context, owner string, opts PatchOptions) error {
 		return nil
 	}, iterator.Options{
 		UseHTTPS:      true,
+		ForceHTTP11:   opts.ForceHTTP11,
 		LogHandler:    opts.LogHandler,
 		CloningSubset: cloningSubset(opts),
 		// covers the failures happening before the processor runs, e.g. cloning the repository.
@@ -122,6 +123,7 @@ func Repository(ctx context.Context, repo string, opts PatchOptions) error {
 		return nil
 	}, iterator.Options{
 		UseHTTPS:      true,
+		ForceHTTP11:   opts.ForceHTTP11,
 		LogHandler:    opts.LogHandler,
 		CloningSubset: cloningSubset(opts),
 	})
@@ -510,7 +512,7 @@ var errUnresolvedVersion = errors.New("unresolved version")
 
 // resolveCommitHash is a package-level variable so tests can inject a mock
 // without running real git commands.
-var resolveCommitHash = ResolveCommitHashForAction
+var resolveCommitHash = cachedResolveCommitHash
 
 // actionRepository returns the organization/repository of an action. If the
 // action is not in the root of the repository the action name includes the
@@ -537,13 +539,15 @@ func ResolveCommitHashForAction(ctx context.Context, action, version string) (st
 		resolvedVersion string
 		err             error
 	)
-	err = iterator.RunForRepository(ctx, actionRepo, func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
-		hash, resolvedVersion, err = resolveCommitHashInRepository(ctx, repository, xr, version)
-		return err
-	}, iterator.Options{
-		UseHTTPS:      true,
-		CloningSubset: []string{"README.md"},
-		LogHandler:    slog.Default().Handler(),
+	err = retryOnRateLimit(ctx, func() error {
+		return iterator.RunForRepository(ctx, actionRepo, func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
+			hash, resolvedVersion, err = resolveCommitHashInRepository(ctx, repository, xr, version)
+			return err
+		}, iterator.Options{
+			UseHTTPS:      true,
+			CloningSubset: []string{"README.md"},
+			LogHandler:    slog.Default().Handler(),
+		})
 	})
 
 	return hash, resolvedVersion, err

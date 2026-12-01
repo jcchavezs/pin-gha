@@ -74,6 +74,9 @@ type PatchOptions struct {
 	// files (action.yml/action.yaml in the repository root and in
 	// .github/actions/*). Disabled by default.
 	IncludeActionDefinitions bool
+	// ForceHTTP11 makes git use HTTP/1.1 instead of HTTP/2 for the repositories it clones, which
+	// avoids the HTTP/2 stream errors seen when processing many repositories concurrently.
+	ForceHTTP11 bool
 	// CommitMsg is the commit message used when committing the pinned actions.
 	// Defaults to "chore(security): uses pinned versions of actions" when empty.
 	CommitMsg string

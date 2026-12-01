@@ -72,13 +72,22 @@ func githubIsBranchRef(ctx context.Context, action, ref string) (bool, error) {
 // refExists reports whether the repository has a ref of the given kind ("heads" or "tags").
 func refExists(ctx context.Context, repo, kind, ref string) (bool, error) {
 	// matching-refs returns the refs starting with the name, so we look for the exact one.
-	out, err := exec.CommandContext(ctx, "gh", "api", "repos/"+repo+"/git/matching-refs/"+kind+"/"+ref, "--jq", ".[].ref").Output()
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return false, fmt.Errorf("listing %s of %s: %w: %s", kind, repo, err, strings.TrimSpace(string(exitErr.Stderr)))
+	var out []byte
+	err := retryOnRateLimit(ctx, func() error {
+		var err error
+		out, err = exec.CommandContext(ctx, "gh", "api", "repos/"+repo+"/git/matching-refs/"+kind+"/"+ref, "--jq", ".[].ref").Output()
+		if err != nil {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) {
+				return fmt.Errorf("listing %s of %s: %w: %s", kind, repo, err, strings.TrimSpace(string(exitErr.Stderr)))
+			}
+			return fmt.Errorf("listing %s of %s: %w", kind, repo, err)
 		}
-		return false, fmt.Errorf("listing %s of %s: %w", kind, repo, err)
+
+		return nil
+	})
+	if err != nil {
+		return false, err
 	}
 
 	for _, line := range strings.Fields(string(out)) {
