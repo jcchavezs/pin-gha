@@ -69,11 +69,12 @@ var repositoryCmd = &cobra.Command{
 				cmd.Printf("Repository %q skipped: %s\n", repo, reason.String())
 			},
 			OnPRCreated: func(ctx context.Context, repo string, p patch.PRDetails) {
-				verb := "created"
 				if p.Updated {
-					verb = "updated"
+					cmd.Printf("PR updated for repository %q: %s\n", repo, p.URL)
+					return
 				}
-				cmd.Printf("PR %s for repository %q: %s\n", verb, repo, p.URL)
+
+				cmd.Printf("PR created for repository %q: %s\n", repo, p.URL)
 			},
 		})
 	},
@@ -117,11 +118,12 @@ var ownerCmd = &cobra.Command{
 				cmd.Printf("Repository %q skipped: %s\n", repo, reason.String())
 			},
 			OnPRCreated: func(ctx context.Context, repo string, p patch.PRDetails) {
-				verb := "created"
 				if p.Updated {
-					verb = "updated"
+					cmd.Printf("PR updated for repository %q: %s\n", repo, p.URL)
+					return
 				}
-				cmd.Printf("PR %s for repository %q: %s\n", verb, repo, p.URL)
+
+				cmd.Printf("PR created for repository %q: %s\n", repo, p.URL)
 			},
 		})
 	},
