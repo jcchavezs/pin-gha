@@ -1242,11 +1242,11 @@ func TestPatchRepository_UpToDatePR(t *testing.T) {
 				GenerateFSFn: func() afero.Fs { return workflowMemFS() },
 				RunFn: func(_ context.Context, command string, args ...string) (iteratorexec.Result, error) {
 					switch {
-					case command == "git" && args[0] == "status":
+					case mock.CallIs(t, command, args, "git", "status"):
 						return iteratorexec.Result{Stdout: "M  .github/workflows/ci.yml\n"}, nil
-					case command == "git" && args[0] == "ls-remote":
+					case mock.CallIs(t, command, args, "git", "ls-remote"):
 						return iteratorexec.Result{Stdout: "abc\trefs/heads/" + defaultTagetBranch + "\n"}, nil
-					case command == "gh" && args[1] == "view":
+					case mock.CallIs(t, command, args, "gh", "pr", "view"):
 						b, err := json.Marshal(map[string]any{"url": prURL, "state": tc.prState, "isDraft": false, "body": tc.storedBody})
 						require.NoError(t, err)
 						return iteratorexec.Result{Stdout: string(b)}, nil
@@ -1255,15 +1255,15 @@ func TestPatchRepository_UpToDatePR(t *testing.T) {
 				},
 				RunXFn: func(_ context.Context, command string, args ...string) (string, error) {
 					switch {
-					case command == "git" && args[0] == "rev-parse" && args[1] == "HEAD:.github/workflows":
+					case mock.CallIs(t, command, args, "git", "rev-parse", "HEAD:.github/workflows"):
 						return "tree-a\n", nil
-					case command == "git" && args[0] == "rev-parse" && args[1] == "FETCH_HEAD:.github/workflows":
+					case mock.CallIs(t, command, args, "git", "rev-parse", "FETCH_HEAD:.github/workflows"):
 						return tc.remoteTree + "\n", nil
-					case command == "git" && args[0] == "push":
+					case mock.CallIs(t, command, args, "git", "push"):
 						pushed = true
-					case command == "gh" && args[1] == "edit":
+					case mock.CallIs(t, command, args, "gh", "pr", "edit"):
 						edited = true
-					case command == "gh" && args[1] == "create":
+					case mock.CallIs(t, command, args, "gh", "pr", "create"):
 						return prURL + "\n", nil
 					}
 					return "", nil
