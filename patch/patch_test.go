@@ -2,6 +2,7 @@ package patch
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -1212,44 +1213,57 @@ func TestPatchRepository_PRUpdated(t *testing.T) {
 }
 
 func TestPatchRepository_UpToDatePR(t *testing.T) {
-	const prURL = "https://github.com/org/repo/pull/1"
+	const (
+		prURL    = "https://github.com/org/repo/pull/1"
+		prBody   = "expected body"
+		expected = prBody + prSignature
+	)
 
 	cases := []struct {
 		name       string
 		remoteTree string
 		prState    string
+		storedBody string
 		wantSkip   bool
+		wantPush   bool
+		wantEdit   bool
 	}{
-		{"same content and open PR", "tree-a", "OPEN", true},
-		{"different content", "tree-b", "OPEN", false},
-		{"closed PR", "tree-a", "CLOSED", false},
+		{name: "same content and body", remoteTree: "tree-a", prState: "OPEN", storedBody: expected, wantSkip: true},
+		{name: "same content and body with CRLF", remoteTree: "tree-a", prState: "OPEN", storedBody: strings.ReplaceAll(expected, "\n", "\r\n") + "\r\n", wantSkip: true},
+		{name: "same content and different body only edits the PR", remoteTree: "tree-a", prState: "OPEN", storedBody: "old body", wantEdit: true},
+		{name: "different content", remoteTree: "tree-b", prState: "OPEN", storedBody: expected, wantPush: true, wantEdit: true},
+		{name: "closed PR", remoteTree: "tree-a", prState: "CLOSED", storedBody: expected, wantPush: true},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var pushed bool
+			var pushed, edited bool
 			xr := mock.Execer{
 				GenerateFSFn: func() afero.Fs { return workflowMemFS() },
 				RunFn: func(_ context.Context, command string, args ...string) (iteratorexec.Result, error) {
 					switch {
-					case command == "git" && args[0] == "status":
+					case mock.CallIs(t, command, args, "git", "status"):
 						return iteratorexec.Result{Stdout: "M  .github/workflows/ci.yml\n"}, nil
-					case command == "git" && args[0] == "ls-remote":
+					case mock.CallIs(t, command, args, "git", "ls-remote"):
 						return iteratorexec.Result{Stdout: "abc\trefs/heads/" + defaultTagetBranch + "\n"}, nil
-					case command == "gh" && args[1] == "view":
-						return iteratorexec.Result{Stdout: `{"url":"` + prURL + `","state":"` + tc.prState + `","isDraft":false}`}, nil
+					case mock.CallIs(t, command, args, "gh", "pr", "view"):
+						b, err := json.Marshal(map[string]any{"url": prURL, "state": tc.prState, "isDraft": false, "body": tc.storedBody})
+						require.NoError(t, err)
+						return iteratorexec.Result{Stdout: string(b)}, nil
 					}
 					return iteratorexec.Result{}, fmt.Errorf("unexpected Run call: %s %v", command, args)
 				},
 				RunXFn: func(_ context.Context, command string, args ...string) (string, error) {
 					switch {
-					case command == "git" && args[0] == "rev-parse" && args[1] == "HEAD:.github/workflows":
+					case mock.CallIs(t, command, args, "git", "rev-parse", "HEAD:.github/workflows"):
 						return "tree-a\n", nil
-					case command == "git" && args[0] == "rev-parse" && args[1] == "FETCH_HEAD:.github/workflows":
+					case mock.CallIs(t, command, args, "git", "rev-parse", "FETCH_HEAD:.github/workflows"):
 						return tc.remoteTree + "\n", nil
-					case command == "git" && args[0] == "push":
+					case mock.CallIs(t, command, args, "git", "push"):
 						pushed = true
-					case command == "gh" && args[1] == "create":
+					case mock.CallIs(t, command, args, "gh", "pr", "edit"):
+						edited = true
+					case mock.CallIs(t, command, args, "gh", "pr", "create"):
 						return prURL + "\n", nil
 					}
 					return "", nil
@@ -1257,18 +1271,30 @@ func TestPatchRepository_UpToDatePR(t *testing.T) {
 			}
 
 			var skipped SkippedReason
+			var created PRDetails
 			opts := PatchOptions{
+				PRBody:              prBody,
 				OnRepositorySkipped: func(_ context.Context, _ string, r SkippedReason) { skipped = r },
+				OnPRCreated:         func(_ context.Context, _ string, d PRDetails) { created = d },
 			}.withDefaults()
 
 			require.NoError(t, patchRepository(context.Background(), slog.New(slog.DiscardHandler), nonEmptyRepository, xr, opts))
+			require.Equal(t, tc.wantPush, pushed, "pushed")
+			require.Equal(t, tc.wantEdit, edited, "edited")
 			if tc.wantSkip {
 				require.Equal(t, SkippedReasonUnchangedPR, skipped)
-				require.False(t, pushed)
+				require.Empty(t, created)
 			} else {
 				require.NotEqual(t, SkippedReasonUnchangedPR, skipped)
-				require.True(t, pushed)
+				require.NotEmpty(t, created.URL)
 			}
 		})
 	}
+}
+
+func TestSameBody(t *testing.T) {
+	require.True(t, sameBody("a\r\nb\n", "a\nb"))
+	require.False(t, sameBody("a", "b"))
+	long := strings.Repeat("x", prBodyMaxLen+10)
+	require.True(t, sameBody(long[:prBodyMaxLen], long), "expected body is truncated like gh-iterator does")
 }

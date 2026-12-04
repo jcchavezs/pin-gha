@@ -450,34 +450,46 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return err
 	}
 
+	prBody := opts.PRBody + prSignature
+
 	// a fork has its own branch, which is not the one checked here.
-	if !opts.NeedsFork && hasUpToDatePR(ctx, xr, opts.TargetBranch, changedPaths) {
+	status := prNeedsPush
+	if !opts.NeedsFork {
+		status = existingPRStatus(ctx, xr, opts.TargetBranch, changedPaths, prBody)
+	}
+
+	if status == prUpToDate {
 		rLogger.Info("An open PR already has these changes, skipping", "branch", opts.TargetBranch)
 		opts.OnRepositorySkipped(ctx, repo, SkippedReasonUnchangedPR)
 		return nil
 	}
 
 	head := opts.TargetBranch
-	if opts.NeedsFork {
-		logger.Debug("Forking repository and adding remote")
-
-		if headFn, err := github.ForkAndAddRemote(ctx, xr, forkRemoteName); err != nil {
-			return err
-		} else {
-			head = headFn(opts.TargetBranch)
-		}
-
-		err = github.PushToRemote(ctx, xr, forkRemoteName, opts.TargetBranch, github.PushForce)
+	if status == prBodyOutdated {
+		// the branch already has the changes, only the PR body needs to be edited.
+		rLogger.Info("The open PR has the same changes but a different body, updating only the PR", "branch", opts.TargetBranch)
 	} else {
-		err = github.Push(ctx, xr, opts.TargetBranch, github.PushForce)
-	}
-	if err != nil {
-		return err
+		if opts.NeedsFork {
+			logger.Debug("Forking repository and adding remote")
+
+			headFn, err := github.ForkAndAddRemote(ctx, xr, forkRemoteName)
+			if err != nil {
+				return err
+			}
+			head = headFn(opts.TargetBranch)
+
+			err = github.PushToRemote(ctx, xr, forkRemoteName, opts.TargetBranch, github.PushForce)
+			if err != nil {
+				return err
+			}
+		} else if err := github.Push(ctx, xr, opts.TargetBranch, github.PushForce); err != nil {
+			return err
+		}
 	}
 
 	prURL, isNewPR, err := github.CreatePRIfNotExist(ctx, xr, github.PROptions{
 		Title: opts.CommitMsg,
-		Body:  opts.PRBody + prSignature,
+		Body:  prBody,
 		Head:  head,
 		Draft: opts.PRAsDraft,
 	})
