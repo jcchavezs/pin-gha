@@ -165,7 +165,7 @@ func normalizeRepositoryName(repo string) string {
 // LocalRepository processes a local repository at the given path. This is used for testing and can also be used by users who want to apply the patch to a local repository without creating a PR.
 func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOptions) error {
 	opts = opts.withDefaults()
-	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs, ""), opts.IncludeActionDefinitions)
+	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs, ""), opts.IncludeActionDefinitions, opts.FailOnEOLRuntime)
 	for _, f := range changed {
 		opts.OnFileChanged(ctx, f)
 	}
@@ -176,7 +176,7 @@ func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOption
 // FS and returns the paths of the files whose content changed. This is used for
 // testing.
 func patchLocalRepositoryFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs []string) ([]string, error) {
-	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs, ""), false)
+	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs, ""), false, false)
 }
 
 // actionDefinitionPaths returns the action definition files (action.yml and
@@ -232,8 +232,9 @@ func pinnableFiles(fs afero.Fs, includeActions bool) ([]string, error) {
 }
 
 // patchFS pins the actions used in the workflow files and, if includeActions is
-// set, in the action definition files too.
-func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, includeActions bool) ([]string, error) {
+// set, in the action definition files too. Actions declaring an end of life runtime
+// get a TODO comment, or make it fail if failOnEOLRuntime is set.
+func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, includeActions, failOnEOLRuntime bool) ([]string, error) {
 	var changed []string
 	// branchRefs caches whether a "action@ref" of the own organisation is a branch.
 	branchRefs := map[string]bool{}
@@ -337,6 +338,14 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 				} else {
 					newUses = fmt.Sprintf("%s@%s # %s", pkg, resolvedHash, resolvedVersion)
 				}
+
+				if runtime := eolRuntimeOf(ctx, wfLogger, pkg, resolvedHash); runtime != "" {
+					if failOnEOLRuntime {
+						return changed, &EOLRuntimeError{Action: pkg, Version: resolvedVersion, Runtime: runtime}
+					}
+
+					newUses += fmt.Sprintf(", TODO: runtime %s is end of life, use a newer version", runtime)
+				}
 			case errors.Is(err, errUnresolvedVersion):
 				newUses = fmt.Sprintf("%s@%s # TODO: use a release instead", pkg, version)
 			default:
@@ -417,7 +426,7 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return nil
 	}
 
-	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs, ownOrg(repo, opts)), opts.IncludeActionDefinitions); err != nil {
+	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs, ownOrg(repo, opts)), opts.IncludeActionDefinitions, opts.FailOnEOLRuntime); err != nil {
 		return err
 	}
 
