@@ -2,14 +2,16 @@ package patch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path"
 	"strings"
 	"sync"
 
-	iterator "github.com/jcchavezs/gh-iterator"
 	iteratorexec "github.com/jcchavezs/gh-iterator/exec"
+	"github.com/jcchavezs/gh-iterator/github"
 	"gopkg.in/yaml.v3"
 )
 
@@ -62,19 +64,20 @@ func actionDefinitionDir(action string) string {
 	return ""
 }
 
-// readRuntime reads the runtime declared by the action definition at the given commit of an
-// already cloned repository. It returns an empty string when the action has no definition.
+// readRuntime reads the runtime declared by the action definition at the given commit through
+// the GitHub API. It returns an empty string when the action has no definition.
 func readRuntime(ctx context.Context, xr iteratorexec.Execer, action, hash string) (string, error) {
 	dir := actionDefinitionDir(action)
 	for _, name := range []string{"action.yml", "action.yaml"} {
-		res, err := xr.Run(ctx, "git", "show", hash+":"+strings.TrimPrefix(path.Join(dir, name), "/"))
+		definition, err := github.ReadFileForRef(ctx, xr, actionRepository(action), path.Join(dir, name), hash)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
-			return "", fmt.Errorf("reading %s: %w", name, err)
+			return "", err
 		}
 
-		if res.ExitCode == 0 {
-			return parseRuntime([]byte(res.Stdout))
-		}
+		return parseRuntime(definition)
 	}
 
 	return "", nil
@@ -95,15 +98,9 @@ func ResolveRuntimeForAction(ctx context.Context, action, hash string) (string, 
 
 	var runtime string
 	err := retryOnRateLimit(ctx, func() error {
-		return iterator.RunForRepository(ctx, actionRepository(action), func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
-			var err error
-			runtime, err = readRuntime(ctx, xr, action, hash)
-			return err
-		}, iterator.Options{
-			UseHTTPS:      true,
-			CloningSubset: []string{"README.md"},
-			LogHandler:    slog.Default().Handler(),
-		})
+		var err error
+		runtime, err = readRuntime(ctx, iteratorexec.NewExecerWithLogger("", slog.Default()), action, hash)
+		return err
 	})
 	if err != nil {
 		return "", err
