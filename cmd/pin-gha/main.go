@@ -62,6 +62,7 @@ var repositoryCmd = &cobra.Command{
 			DryRun:                   patchFlags.dryRun,
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
+			FailOnEOLRuntime:         patchFlags.failOnEOL,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
 			},
@@ -102,6 +103,7 @@ var ownerCmd = &cobra.Command{
 			DryRun:                   patchFlags.dryRun,
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
+			FailOnEOLRuntime:         patchFlags.failOnEOL,
 			Workers:                  patchFlags.workers,
 			IncludeGHSAForks:         patchFlags.includeGHSAForks,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
@@ -142,6 +144,18 @@ var actionCmd = &cobra.Command{
 		}
 
 		cmd.Printf("Proposed version: %s\nResolved version: %s\nHash: %s\n", args[1], resolvedVersion, hash)
+
+		runtime, err := patch.ResolveRuntimeForAction(cmd.Context(), args[0], hash)
+		switch {
+		case err != nil:
+			cmd.PrintErrf("Could not determine the runtime: %v\n", err)
+		case runtime == "":
+			cmd.Println("Runtime: unknown")
+		case patch.IsEOLRuntime(runtime):
+			cmd.Printf("Runtime: %s (end of life)\n", runtime)
+		default:
+			cmd.Printf("Runtime: %s\n", runtime)
+		}
 		return nil
 	},
 }
@@ -156,6 +170,7 @@ var localRepositoryCmd = &cobra.Command{
 		var changed []string
 		err := patch.LocalRepository(cmd.Context(), args[0], patch.LocalPatchOptions{
 			IncludeActionDefinitions: patchFlags.includeActions,
+			FailOnEOLRuntime:         patchFlags.failOnEOL,
 			OnFileChanged: func(_ context.Context, file string) {
 				changed = append(changed, file)
 				cmd.Printf("Pinned actions in %s\n", file)
