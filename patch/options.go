@@ -77,6 +77,9 @@ type PatchOptions struct {
 	// files (action.yml/action.yaml in the repository root and in
 	// .github/actions/*). Disabled by default.
 	IncludeActionDefinitions bool
+	// IncludeGHSAForks also processes the temporary repositories GitHub creates for
+	// security advisories (<repo>-ghsa-xxxx-xxxx-xxxx) when running Owner. Disabled by default.
+	IncludeGHSAForks bool
 	// Workers is the number of repositories processed concurrently by Owner. Defaults to 10 when 0.
 	// Lower it if GitHub resets the connections.
 	Workers int

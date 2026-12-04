@@ -61,6 +61,26 @@ func checkCommandExist(name string) error {
 	return nil
 }
 
+// ghsaRepositoryRe matches the temporary private repositories GitHub creates for
+// security advisories, named <repo>-ghsa-xxxx-xxxx-xxxx.
+var ghsaRepositoryRe = regexp.MustCompile(`-ghsa-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$`)
+
+func isGHSARepository(name string) bool {
+	return ghsaRepositoryRe.MatchString(name)
+}
+
+// repositoryFilter decides which repositories of an owner are processed.
+func repositoryFilter(opts PatchOptions, logger *slog.Logger) func(iterator.Repository) bool {
+	return func(r iterator.Repository) bool {
+		if !opts.IncludeGHSAForks && isGHSARepository(r.Name) {
+			logger.Debug("skipping temporary advisory repository", "repository", r.Name)
+			return false
+		}
+
+		return true
+	}
+}
+
 // Owner processes all repositories of the given owner (user or organization).
 func Owner(ctx context.Context, owner string, opts PatchOptions) error {
 	if err := checkRequiredCommands(); err != nil {
@@ -74,6 +94,7 @@ func Owner(ctx context.Context, owner string, opts PatchOptions) error {
 		SizeCondition:    iterator.NotEmpty,
 		Source:           iterator.OnlyNonForks,
 		Page:             iterator.AllPages,
+		FilterIn:         repositoryFilter(opts, slog.New(opts.LogHandler)),
 	}, func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
 		if err := patchRepository(ctx, slog.New(opts.LogHandler), repository, xr, opts); err != nil {
 			if err := opts.OnRepositoryErr(ctx, repository.Name, err); err != nil {
