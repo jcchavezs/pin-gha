@@ -103,6 +103,7 @@ var ownerCmd = &cobra.Command{
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
 			Workers:                  patchFlags.workers,
+			IncludeGHSAForks:         patchFlags.includeGHSAForks,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
 			},

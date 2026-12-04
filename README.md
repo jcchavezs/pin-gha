@@ -99,6 +99,7 @@ The `repository` and `owner` subcommands share the following flags:
 | `--signed-off-commit`  | `false`                                            | Add a `Signed-off-by` trailer (`git commit -s`), for repositories requiring DCO |
 | `--fork`         | `false`                                            | Fork the repository and open the PR from the fork                                  |
 | `--include-actions` | `false`                                         | Also pin `uses` in `action.yml`/`action.yaml` action definitions                   |
+| `--include-ghsa-forks` (`owner` only) | `false` | Also process the temporary `<repo>-ghsa-xxxx-xxxx-xxxx` repositories GitHub creates for security advisories |
 | `--pr-commit-msg`| `chore(security): uses pinned versions of actions` | Commit message used when committing pinned actions                                 |
 
 Global flags:

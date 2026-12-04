@@ -1298,3 +1298,31 @@ func TestSameBody(t *testing.T) {
 	long := strings.Repeat("x", prBodyMaxLen+10)
 	require.True(t, sameBody(long[:prBodyMaxLen], long), "expected body is truncated like gh-iterator does")
 }
+
+func TestIsGHSARepository(t *testing.T) {
+	for name, want := range map[string]bool{
+		"corazawaf/coraza-ghsa-g24f-w4v8-4hvq":      true,
+		"corazawaf/coraza":                          false,
+		"corazawaf/coraza-ghsa-g24f-w4v8-4hvq-more": false,
+		"corazawaf/ghsa-tools":                      false,
+	} {
+		require.Equal(t, want, isGHSARepository(name), name)
+	}
+}
+
+func TestRepositoryFilter(t *testing.T) {
+	for name, tc := range map[string]struct {
+		includeGHSAForks bool
+		repository       string
+		want             bool
+	}{
+		"ghsa skipped by default":  {repository: "corazawaf/coraza-ghsa-g24f-w4v8-4hvq", want: false},
+		"ghsa included when asked": {includeGHSAForks: true, repository: "corazawaf/coraza-ghsa-g24f-w4v8-4hvq", want: true},
+		"regular repository":       {repository: "corazawaf/coraza", want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			filter := repositoryFilter(PatchOptions{IncludeGHSAForks: tc.includeGHSAForks}, slog.New(slog.DiscardHandler))
+			require.Equal(t, tc.want, filter(iterator.Repository{Name: tc.repository}))
+		})
+	}
+}

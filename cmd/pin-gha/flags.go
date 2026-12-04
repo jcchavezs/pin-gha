@@ -5,18 +5,19 @@ import (
 )
 
 var patchFlags struct {
-	prBranch       string
-	prTitle        string
-	prBodyPath     string
-	prCommitMsg    string
-	prTrustedOrgs  []string
-	prFork         bool
-	noOwnOrgTrust  bool
-	dryRun         bool
-	signedOff      bool
-	exitCode       bool
-	includeActions bool
-	workers        int
+	prBranch         string
+	prTitle          string
+	prBodyPath       string
+	prCommitMsg      string
+	prTrustedOrgs    []string
+	prFork           bool
+	noOwnOrgTrust    bool
+	dryRun           bool
+	signedOff        bool
+	exitCode         bool
+	includeActions   bool
+	workers          int
+	includeGHSAForks bool
 }
 
 func init() {
@@ -50,6 +51,7 @@ func init() {
 	ownerCmd.Flags().StringVar(&patchFlags.prCommitMsg, "pr-commit-msg", "chore(security): uses pinned versions of actions", "Commit message used when committing the pinned actions")
 	ownerCmd.Flags().BoolVar(&patchFlags.prFork, "fork", false, "Whether to fork the repository when creating the PR")
 	ownerCmd.Flags().IntVar(&patchFlags.workers, "workers", 0, "Number of repositories processed concurrently (default 10), lower it if GitHub resets the connections")
+	ownerCmd.Flags().BoolVar(&patchFlags.includeGHSAForks, "include-ghsa-forks", false, "Also process the temporary repositories GitHub creates for security advisories (<repo>-ghsa-xxxx-xxxx-xxxx)")
 	ownerCmd.Flags().BoolVar(&patchFlags.dryRun, "dry-run", false, "Show the changes that would be made without pushing or creating PRs")
 	ownerCmd.Flags().BoolVar(&patchFlags.signedOff, "signed-off-commit", false, "Add a Signed-off-by trailer (git commit -s), for repositories requiring DCO")
 }
