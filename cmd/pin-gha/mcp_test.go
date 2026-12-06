@@ -44,8 +44,8 @@ func TestRuntimeOutput(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	require.Equal(t, RuntimeOutput{Using: "node99"}, runtimeOutput(ctx, "node99", nil))
-	require.Equal(t, RuntimeOutput{Using: "node16", EndOfLife: true}, runtimeOutput(ctx, "node16", nil))
+	require.Equal(t, RuntimeOutput{Using: "node99", EndOfLifeDate: "2999-01-01"}, runtimeOutput(ctx, "node99", nil))
+	require.Equal(t, RuntimeOutput{Using: "node16", EndOfLife: true, EndOfLifeDate: "2023-09-11"}, runtimeOutput(ctx, "node16", nil))
 	require.Equal(t, RuntimeOutput{Using: "composite"}, runtimeOutput(ctx, "composite", nil))
 	require.Equal(t, RuntimeOutput{}, runtimeOutput(ctx, "", errors.New("boom")))
 }

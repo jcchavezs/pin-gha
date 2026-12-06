@@ -180,30 +180,38 @@ func loadSchedule(ctx context.Context) (schedule, error) {
 
 var nodeRuntimeRe = regexp.MustCompile(`^node(\d+)$`)
 
-// IsEOLRuntime reports whether the runtime (the `runs.using` of an action definition, e.g.
-// "node16") reached end of life according to the Node.js release schedule. Composite and
-// docker actions never do. If the schedule is not available the runtime is not flagged.
-func IsEOLRuntime(ctx context.Context, runtime string) bool {
+// EOLDate returns the date a runtime (e.g. "node24") reaches end of life according to the
+// Node.js release schedule. It returns false for runtimes that are not Node.js (composite,
+// docker), that are not in the schedule, or if the schedule is not available.
+func EOLDate(ctx context.Context, runtime string) (time.Time, bool) {
 	m := nodeRuntimeRe.FindStringSubmatch(strings.ToLower(strings.TrimSpace(runtime)))
 	if m == nil {
-		return false
+		return time.Time{}, false
 	}
 
 	s, err := loadSchedule(ctx)
 	if err != nil {
 		slog.Warn("Could not load the node.js release schedule", "error", err)
-		return false
+		return time.Time{}, false
 	}
 
 	entry, ok := s["v"+m[1]]
 	if !ok {
-		return false
+		return time.Time{}, false
 	}
 
 	end, err := time.Parse(time.DateOnly, entry.End)
 	if err != nil {
-		return false
+		return time.Time{}, false
 	}
 
-	return !now().Before(end)
+	return end, true
+}
+
+// IsEOLRuntime reports whether the runtime (the `runs.using` of an action definition, e.g.
+// "node16") reached end of life according to the Node.js release schedule. Composite and
+// docker actions never do. If the schedule is not available the runtime is not flagged.
+func IsEOLRuntime(ctx context.Context, runtime string) bool {
+	end, ok := EOLDate(ctx, runtime)
+	return ok && !now().Before(end)
 }
