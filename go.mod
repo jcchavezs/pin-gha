@@ -3,7 +3,7 @@ module github.com/jcchavezs/pin-gha
 go 1.26.0
 
 require (
-	github.com/jcchavezs/gh-iterator v0.10.1
+	github.com/jcchavezs/gh-iterator v0.10.2-0.20261204232938-db05eaf61cb7
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/spf13/afero v1.15.0
 	github.com/spf13/cobra v1.10.2

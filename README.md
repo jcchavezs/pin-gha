@@ -83,7 +83,10 @@ $ pin-gha action actions/checkout v4
 Proposed version: v4
 Resolved version: v4.2.2
 Hash: 11bd71901bbe5b1630ceea73d27597364c9af683
+Runtime: node20
 ```
+
+The runtime is the `runs.using` of the action definition at the resolved commit. End of life runtimes are labelled, e.g. `Runtime: node16 (end of life)`.
 
 ## Options
 
@@ -100,6 +103,7 @@ The `repository` and `owner` subcommands share the following flags:
 | `--fork`         | `false`                                            | Fork the repository and open the PR from the fork                                  |
 | `--include-actions` | `false`                                         | Also pin `uses` in `action.yml`/`action.yaml` action definitions                   |
 | `--include-ghsa-forks` (`owner` only) | `false` | Also process the temporary `<repo>-ghsa-xxxx-xxxx-xxxx` repositories GitHub creates for security advisories |
+| `--fail-on-eol-runtime` | `false`                                     | Fail when a pinned action declares an end of life runtime (e.g. `node16`) instead of adding a TODO comment (also in `local-repository`) |
 | `--pr-commit-msg`| `chore(security): uses pinned versions of actions` | Commit message used when committing pinned actions                                 |
 
 Global flags:
@@ -120,3 +124,4 @@ Global flags:
 - A floating tag (`v1`, `v1.2`) is pinned to the commit it points to today and commented with the release tag at that commit (e.g. `# v1.100.0`). If the tag does not exist, the highest release tag starting with `v1.` is used.
 - Actions pinned to a branch (`main`, `master`) or to a floating tag without a release tag at its commit get a `# TODO: use a release instead` comment in addition to the hash.
 - When a version cannot be resolved, the original reference is preserved with a TODO comment.
+- Actions declaring an end of life runtime (`node12`, `node16`) get a `# TODO: runtime node16 is end of life, use a newer version` comment in addition to the hash. With `--fail-on-eol-runtime` the command fails instead. If the runtime cannot be read it is not flagged.

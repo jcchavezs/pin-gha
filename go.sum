@@ -17,8 +17,8 @@ github.com/google/pprof v0.0.0-20260402051712-545e8a4df936 h1:EwtI+Al+DeppwYX2oX
 github.com/google/pprof v0.0.0-20260402051712-545e8a4df936/go.mod h1:MxpfABSjhmINe3F1It9d+8exIHFvUqtLIRCdOGNXqiI=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
-github.com/jcchavezs/gh-iterator v0.10.1 h1:aI9f9f+HAa7+PoPfV4ew+MqLyEqAOCfZ+sokOqEte7I=
-github.com/jcchavezs/gh-iterator v0.10.1/go.mod h1:MCZ0AuWd+8D4CRwKfk83s35k68dHqiwjE8eg/VAcceU=
+github.com/jcchavezs/gh-iterator v0.10.2-0.20261204232938-db05eaf61cb7 h1:8bCMZ+TBKt4F8tfcWM31AugI9TCgfyNoCqwnikRGW0c=
+github.com/jcchavezs/gh-iterator v0.10.2-0.20261204232938-db05eaf61cb7/go.mod h1:MCZ0AuWd+8D4CRwKfk83s35k68dHqiwjE8eg/VAcceU=
 github.com/modelcontextprotocol/go-sdk v1.9.0 h1:XVjBrIMg82x7ff2bqwSPgRThLp4TC1lGTX74Ofaie1g=
 github.com/modelcontextprotocol/go-sdk v1.9.0/go.mod h1:dL7u98E/zjJTGzEq+j30jQ8K2k1mb6LeAH4inEcSGts=
 github.com/onsi/ginkgo/v2 v2.29.0 h1:rfh+ZFjgJhYWRoIqVf3Uwx/W20yLrcrE2h2GmYVRaag=
