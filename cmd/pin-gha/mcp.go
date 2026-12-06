@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -21,10 +22,28 @@ type ResolveActionInput struct {
 
 // ResolveActionOutput is the structured (JSON) output of the resolve_action_commit_sha tool.
 type ResolveActionOutput struct {
-	Action          string `json:"action" jsonschema:"The action that was resolved"`
-	ProposedVersion string `json:"proposed_version" jsonschema:"The version that was requested"`
-	ResolvedVersion string `json:"resolved_version" jsonschema:"The version the request resolved to (may differ, e.g. v4 to v4.2.2)"`
-	SHA             string `json:"sha" jsonschema:"The full commit SHA"`
+	Action          string        `json:"action" jsonschema:"The action that was resolved"`
+	ProposedVersion string        `json:"proposed_version" jsonschema:"The version that was requested"`
+	ResolvedVersion string        `json:"resolved_version" jsonschema:"The version the request resolved to (may differ, e.g. v4 to v4.2.2)"`
+	SHA             string        `json:"sha" jsonschema:"The full commit SHA"`
+	Runtime         RuntimeOutput `json:"runtime" jsonschema:"The runtime declared by the action at that commit"`
+}
+
+// RuntimeOutput describes the runtime of an action.
+type RuntimeOutput struct {
+	Using     string `json:"using" jsonschema:"The runs.using of the action definition, e.g. node20, composite or docker. Empty if it could not be determined"`
+	EndOfLife bool   `json:"end_of_life" jsonschema:"Whether the runtime reached end of life (e.g. node16)"`
+}
+
+// runtimeOutput builds the runtime output. Failing to determine the runtime is not fatal: the
+// SHA is still valid, so the runtime is reported as unknown (empty).
+func runtimeOutput(runtime string, err error) RuntimeOutput {
+	if err != nil {
+		slog.Warn("Could not determine the runtime", "error", err)
+		return RuntimeOutput{}
+	}
+
+	return RuntimeOutput{Using: runtime, EndOfLife: patch.IsEOLRuntime(runtime)}
 }
 
 func resolveActionHandler(ctx context.Context, _ *mcp.CallToolRequest, in ResolveActionInput) (*mcp.CallToolResult, ResolveActionOutput, error) {
@@ -37,12 +56,15 @@ func resolveActionHandler(ctx context.Context, _ *mcp.CallToolRequest, in Resolv
 		return nil, ResolveActionOutput{}, err
 	}
 
+	runtime, err := patch.ResolveRuntimeForAction(ctx, in.Action, sha)
+
 	// A nil result lets the SDK marshal the output as both structured and text JSON content.
 	return nil, ResolveActionOutput{
 		Action:          in.Action,
 		ProposedVersion: in.Version,
 		ResolvedVersion: resolved,
 		SHA:             sha,
+		Runtime:         runtimeOutput(runtime, err),
 	}, nil
 }
 
@@ -51,7 +73,7 @@ func newMCPServer() *mcp.Server {
 	openWorld := true
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        resolveActionToolName,
-		Description: "Resolve the commit SHA of a GitHub Action at a given version (tag, branch or commit). Returns JSON with the action, proposed version, resolved version and commit SHA.",
+		Description: "Resolve the commit SHA of a GitHub Action at a given version (tag, branch or commit). Returns JSON with the action, proposed version, resolved version, commit SHA and runtime (using, end_of_life).",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &openWorld},
 	}, resolveActionHandler)
 	return s
