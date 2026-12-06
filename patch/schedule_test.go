@@ -91,3 +91,16 @@ func TestLoadScheduleFailureIsNotFlagged(t *testing.T) {
 
 	require.False(t, IsEOLRuntime(context.Background(), "node16"))
 }
+
+func TestEOLDate(t *testing.T) {
+	ctx := context.Background()
+
+	end, ok := EOLDate(ctx, "node24")
+	require.True(t, ok)
+	require.Equal(t, "2028-04-30", end.Format(time.DateOnly))
+
+	for _, runtime := range []string{"node99", "composite", "docker", ""} {
+		_, ok := EOLDate(ctx, runtime)
+		require.False(t, ok, runtime)
+	}
+}

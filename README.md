@@ -86,7 +86,7 @@ Resolved SHA: 11bd71901bbe5b1630ceea73d27597364c9af683
 Runtime: node20
 ```
 
-The runtime is the `runs.using` of the action definition at the resolved commit. End of life runtimes (per the Node.js release schedule) are labelled, e.g. `Runtime: node16 (end of life)`.
+The runtime is the `runs.using` of the action definition at the resolved commit. Node.js runtimes show their end of life date from the Node.js release schedule, e.g. `Runtime: node24 (end of life on 2028-04-30)` or `Runtime: node16 (end of life since 2023-09-11)`.
 
 ### Use it as an MCP server
 
@@ -98,11 +98,11 @@ The runtime is the `runs.using` of the action definition at the resolved commit.
   "requested_version": "v4",
   "resolved_version": "v4.2.2",
   "resolved_sha": "11bd71901bbe5b1630ceea73d27597364c9af683",
-  "runtime": { "using": "node20", "end_of_life": false }
+  "runtime": { "using": "node24", "end_of_life": false, "end_of_life_date": "2028-04-30" }
 }
 ```
 
-If the runtime cannot be determined, `runtime.using` is empty. The server uses the same `gh` authentication as the other commands, and `pin-gha` must be in your `PATH` (see [Installation](#installation)).
+`runtime.end_of_life_date` lets agents tell when a runtime is about to reach end of life; it is omitted when unknown (e.g. composite and docker actions). If the runtime cannot be determined, `runtime.using` is empty. The server uses the same `gh` authentication as the other commands, and `pin-gha` must be in your `PATH` (see [Installation](#installation)).
 
 #### Claude Code
 
