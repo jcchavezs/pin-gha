@@ -27,7 +27,7 @@ func init() {
 		"Sets the log level",
 	)
 
-	rootCmd.AddCommand(repositoryCmd, ownerCmd, actionCmd, localRepositoryCmd)
+	rootCmd.AddCommand(repositoryCmd, ownerCmd, actionCmd, localRepositoryCmd, mcpCmd)
 
 	localRepositoryCmd.Flags().BoolVar(&patchFlags.exitCode, "exit-code", false, "Exit with code 2 if any workflow file was changed (files are still updated in place)")
 

@@ -18,3 +18,7 @@ test: ## Run tests
 .PHONY: generate
 generate: ## Generate code
 	@go run ./cmd/pin-gha local-repository .
+
+.PHONY: mcp-ui
+mcp-ui: ## Run the MCP UI
+	@npx -y @modelcontextprotocol/inspector go run ./cmd/pin-gha mcp
