@@ -14,11 +14,11 @@ func TestMCPServerListsTool(t *testing.T) {
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := newMCPServer().Connect(ctx, st, nil)
 	require.NoError(t, err)
-	defer ss.Close()
+	t.Cleanup(func() { _ = ss.Close() })
 
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "v0"}, nil).Connect(ctx, ct, nil)
 	require.NoError(t, err)
-	defer cs.Close()
+	t.Cleanup(func() { _ = cs.Close() })
 
 	res, err := cs.ListTools(ctx, nil)
 	require.NoError(t, err)
