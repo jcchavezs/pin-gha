@@ -151,7 +151,7 @@ var actionCmd = &cobra.Command{
 			cmd.PrintErrf("Could not determine the runtime: %v\n", err)
 		case runtime == "":
 			cmd.Println("Runtime: unknown")
-		case patch.IsEOLRuntime(runtime):
+		case patch.IsEOLRuntime(cmd.Context(), runtime):
 			cmd.Printf("Runtime: %s (end of life)\n", runtime)
 		default:
 			cmd.Printf("Runtime: %s\n", runtime)

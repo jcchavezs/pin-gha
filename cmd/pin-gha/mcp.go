@@ -37,13 +37,13 @@ type RuntimeOutput struct {
 
 // runtimeOutput builds the runtime output. Failing to determine the runtime is not fatal: the
 // SHA is still valid, so the runtime is reported as unknown (empty).
-func runtimeOutput(runtime string, err error) RuntimeOutput {
+func runtimeOutput(ctx context.Context, runtime string, err error) RuntimeOutput {
 	if err != nil {
 		slog.Warn("Could not determine the runtime", "error", err)
 		return RuntimeOutput{}
 	}
 
-	return RuntimeOutput{Using: runtime, EndOfLife: patch.IsEOLRuntime(runtime)}
+	return RuntimeOutput{Using: runtime, EndOfLife: patch.IsEOLRuntime(ctx, runtime)}
 }
 
 func resolveActionHandler(ctx context.Context, _ *mcp.CallToolRequest, in ResolveActionInput) (*mcp.CallToolResult, ResolveActionOutput, error) {
@@ -64,7 +64,7 @@ func resolveActionHandler(ctx context.Context, _ *mcp.CallToolRequest, in Resolv
 		RequestedVersion: in.Version,
 		ResolvedVersion:  resolved,
 		ResolvedSHA:      sha,
-		Runtime:          runtimeOutput(runtime, err),
+		Runtime:          runtimeOutput(ctx, runtime, err),
 	}, nil
 }
 
