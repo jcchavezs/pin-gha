@@ -80,9 +80,9 @@ Example:
 
 ```sh
 $ pin-gha action actions/checkout v4
-Proposed version: v4
+Requested version: v4
 Resolved version: v4.2.2
-Hash: 11bd71901bbe5b1630ceea73d27597364c9af683
+Resolved SHA: 11bd71901bbe5b1630ceea73d27597364c9af683
 Runtime: node20
 ```
 

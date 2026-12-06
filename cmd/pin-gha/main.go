@@ -143,7 +143,7 @@ var actionCmd = &cobra.Command{
 			return err
 		}
 
-		cmd.Printf("Proposed version: %s\nResolved version: %s\nHash: %s\n", args[1], resolvedVersion, hash)
+		cmd.Printf("Requested version: %s\nResolved version: %s\nResolved SHA: %s\n", args[1], resolvedVersion, hash)
 
 		runtime, err := patch.ResolveRuntimeForAction(cmd.Context(), args[0], hash)
 		switch {

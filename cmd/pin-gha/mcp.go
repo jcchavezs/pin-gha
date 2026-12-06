@@ -22,11 +22,11 @@ type ResolveActionInput struct {
 
 // ResolveActionOutput is the structured (JSON) output of the resolve_action_commit_sha tool.
 type ResolveActionOutput struct {
-	Action          string        `json:"action" jsonschema:"The action that was resolved"`
-	ProposedVersion string        `json:"proposed_version" jsonschema:"The version that was requested"`
-	ResolvedVersion string        `json:"resolved_version" jsonschema:"The version the request resolved to (may differ, e.g. v4 to v4.2.2)"`
-	SHA             string        `json:"sha" jsonschema:"The full commit SHA"`
-	Runtime         RuntimeOutput `json:"runtime" jsonschema:"The runtime declared by the action at that commit"`
+	Action           string        `json:"action" jsonschema:"The action that was resolved"`
+	RequestedVersion string        `json:"requested_version" jsonschema:"The version that was requested"`
+	ResolvedVersion  string        `json:"resolved_version" jsonschema:"The version the request resolved to (may differ, e.g. v4 to v4.2.2)"`
+	ResolvedSHA      string        `json:"resolved_sha" jsonschema:"The full commit SHA the version resolved to"`
+	Runtime          RuntimeOutput `json:"runtime" jsonschema:"The runtime declared by the action at that commit"`
 }
 
 // RuntimeOutput describes the runtime of an action.
@@ -60,11 +60,11 @@ func resolveActionHandler(ctx context.Context, _ *mcp.CallToolRequest, in Resolv
 
 	// A nil result lets the SDK marshal the output as both structured and text JSON content.
 	return nil, ResolveActionOutput{
-		Action:          in.Action,
-		ProposedVersion: in.Version,
-		ResolvedVersion: resolved,
-		SHA:             sha,
-		Runtime:         runtimeOutput(runtime, err),
+		Action:           in.Action,
+		RequestedVersion: in.Version,
+		ResolvedVersion:  resolved,
+		ResolvedSHA:      sha,
+		Runtime:          runtimeOutput(runtime, err),
 	}, nil
 }
 
@@ -73,7 +73,7 @@ func newMCPServer() *mcp.Server {
 	openWorld := true
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        resolveActionToolName,
-		Description: "Resolve the commit SHA of a GitHub Action at a given version (tag, branch or commit). Returns JSON with the action, proposed version, resolved version, commit SHA and runtime (using, end_of_life).",
+		Description: "Resolve the commit SHA of a GitHub Action at a given version (tag, branch or commit). Returns JSON with the action, requested version, resolved version, resolved SHA and runtime (using, end_of_life).",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &openWorld},
 	}, resolveActionHandler)
 	return s
