@@ -88,6 +88,51 @@ Runtime: node20
 
 The runtime is the `runs.using` of the action definition at the resolved commit. End of life runtimes are labelled, e.g. `Runtime: node16 (end of life)`.
 
+### Use it as an MCP server
+
+`pin-gha mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so AI assistants can resolve actions themselves. It exposes one read-only tool, `resolve_action_commit_sha`, that takes an `action` and a `version` and returns JSON:
+
+```json
+{
+  "action": "actions/checkout",
+  "requested_version": "v4",
+  "resolved_version": "v4.2.2",
+  "resolved_sha": "11bd71901bbe5b1630ceea73d27597364c9af683",
+  "runtime": { "using": "node20", "end_of_life": false }
+}
+```
+
+If the runtime cannot be determined, `runtime.using` is empty. The server uses the same `gh` authentication as the other commands, and `pin-gha` must be in your `PATH` (see [Installation](#installation)).
+
+#### Claude Code
+
+```sh
+claude mcp add pin-gha -- pin-gha mcp
+```
+
+By default the server is only available to you in the current project. Add `--scope user` to make it available in all your projects, or `--scope project` to share it with your team through `.mcp.json`. Run `claude mcp list` to check it is connected, or `/mcp` inside Claude Code.
+
+#### Claude Desktop
+
+Add the server to `claude_desktop_config.json` (Settings > Developer > Edit Config) and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "pin-gha": {
+      "command": "pin-gha",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+If Claude Desktop cannot find `pin-gha`, use the absolute path of the binary as `command` (e.g. the output of `which pin-gha`).
+
+#### Inspecting the server
+
+`make mcp-ui` opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) against the server to try the tool in a browser.
+
 ## Options
 
 The `repository` and `owner` subcommands share the following flags:
