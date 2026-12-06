@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/spf13/cobra"
 	"github.com/thediveo/enumflag/v2"
 )
 
@@ -16,6 +17,7 @@ var patchFlags struct {
 	signedOff        bool
 	exitCode         bool
 	includeActions   bool
+	failOnEOL        bool
 	workers          int
 	includeGHSAForks bool
 }
@@ -26,6 +28,11 @@ func init() {
 		"log-level",
 		"Sets the log level",
 	)
+
+	const failOnEOLUsage = "Fail when an action declares an end of life runtime (e.g. node16) instead of adding a TODO comment"
+	for _, c := range []*cobra.Command{localRepositoryCmd, repositoryCmd, ownerCmd} {
+		c.Flags().BoolVar(&patchFlags.failOnEOL, "fail-on-eol-runtime", false, failOnEOLUsage)
+	}
 
 	rootCmd.AddCommand(repositoryCmd, ownerCmd, actionCmd, localRepositoryCmd)
 
