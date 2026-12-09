@@ -15,20 +15,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// eolRuntimes are the action runtimes that reached end of life. GitHub keeps running them
-// for a while, but they no longer get security fixes.
-var eolRuntimes = map[string]struct{}{
-	"node12": {},
-	"node16": {},
-}
-
-// IsEOLRuntime reports whether the runtime (the `runs.using` of an action definition, e.g.
-// "node16") reached end of life. Composite and docker actions never do.
-func IsEOLRuntime(runtime string) bool {
-	_, ok := eolRuntimes[strings.ToLower(strings.TrimSpace(runtime))]
-	return ok
-}
-
 // EOLRuntimeError reports a pinned action declaring an end of life runtime.
 type EOLRuntimeError struct {
 	Action  string
@@ -122,7 +108,7 @@ func eolRuntimeOf(ctx context.Context, logger *slog.Logger, action, hash string)
 		return ""
 	}
 
-	if IsEOLRuntime(runtime) {
+	if IsEOLRuntime(ctx, runtime) {
 		return runtime
 	}
 

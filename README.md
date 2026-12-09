@@ -86,7 +86,7 @@ Resolved SHA: 11bd71901bbe5b1630ceea73d27597364c9af683
 Runtime: node20
 ```
 
-The runtime is the `runs.using` of the action definition at the resolved commit. End of life runtimes are labelled, e.g. `Runtime: node16 (end of life)`.
+The runtime is the `runs.using` of the action definition at the resolved commit. Node.js runtimes show their end of life date from the Node.js release schedule, e.g. `Runtime: node24 (end of life on 2028-04-30)` or `Runtime: node16 (end of life since 2023-09-11)`.
 
 ### Use it as an MCP server
 
@@ -98,11 +98,11 @@ The runtime is the `runs.using` of the action definition at the resolved commit.
   "requested_version": "v4",
   "resolved_version": "v4.2.2",
   "resolved_sha": "11bd71901bbe5b1630ceea73d27597364c9af683",
-  "runtime": { "using": "node20", "end_of_life": false }
+  "runtime": { "using": "node24", "end_of_life": false, "end_of_life_date": "2028-04-30" }
 }
 ```
 
-If the runtime cannot be determined, `runtime.using` is empty. The server uses the same `gh` authentication as the other commands, and `pin-gha` must be in your `PATH` (see [Installation](#installation)).
+`runtime.end_of_life_date` lets agents tell when a runtime is about to reach end of life; it is omitted when unknown (e.g. composite and docker actions). If the runtime cannot be determined, `runtime.using` is empty. The server uses the same `gh` authentication as the other commands, and `pin-gha` must be in your `PATH` (see [Installation](#installation)).
 
 #### Claude Code
 
@@ -169,4 +169,4 @@ Global flags:
 - A floating tag (`v1`, `v1.2`) is pinned to the commit it points to today and commented with the release tag at that commit (e.g. `# v1.100.0`). If the tag does not exist, the highest release tag starting with `v1.` is used.
 - Actions pinned to a branch (`main`, `master`) or to a floating tag without a release tag at its commit get a `# TODO: use a release instead` comment in addition to the hash.
 - When a version cannot be resolved, the original reference is preserved with a TODO comment.
-- Actions declaring an end of life runtime (`node12`, `node16`) get a `# TODO: runtime node16 is end of life, use a newer version` comment in addition to the hash. With `--fail-on-eol-runtime` the command fails instead. If the runtime cannot be read it is not flagged.
+- Actions declaring an end of life runtime (a `nodeNN` runtime whose end date in the [Node.js release schedule](https://github.com/nodejs/Release/blob/main/schedule.json) has passed) get a `# TODO: runtime node16 is end of life, use a newer version` comment in addition to the hash. With `--fail-on-eol-runtime` the command fails instead. The schedule is cached in the user cache directory (`~/Library/Caches/com.github.jcchavezs.pingha` on macOS, `$XDG_CACHE_HOME/pin-gha` or `~/.cache/pin-gha` on Linux) and downloaded again when older than 15 days. If the runtime or the schedule cannot be read it is not flagged.

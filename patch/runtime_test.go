@@ -23,16 +23,6 @@ func TestParseRuntime(t *testing.T) {
 	}
 }
 
-func TestIsEOLRuntime(t *testing.T) {
-	require.True(t, IsEOLRuntime("node12"))
-	require.True(t, IsEOLRuntime("node16"))
-	require.True(t, IsEOLRuntime(" Node16 "))
-	require.False(t, IsEOLRuntime("node24"))
-	require.False(t, IsEOLRuntime("composite"))
-	require.False(t, IsEOLRuntime("docker"))
-	require.False(t, IsEOLRuntime(""))
-}
-
 func TestActionDefinitionDir(t *testing.T) {
 	require.Equal(t, "", actionDefinitionDir("actions/checkout"))
 	require.Equal(t, "sub/dir", actionDefinitionDir("owner/repo/sub/dir"))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -31,19 +32,25 @@ type ResolveActionOutput struct {
 
 // RuntimeOutput describes the runtime of an action.
 type RuntimeOutput struct {
-	Using     string `json:"using" jsonschema:"The runs.using of the action definition, e.g. node20, composite or docker. Empty if it could not be determined"`
-	EndOfLife bool   `json:"end_of_life" jsonschema:"Whether the runtime reached end of life (e.g. node16)"`
+	Using         string `json:"using" jsonschema:"The runs.using of the action definition, e.g. node20, composite or docker. Empty if it could not be determined"`
+	EndOfLife     bool   `json:"end_of_life" jsonschema:"Whether the runtime reached end of life (e.g. node16)"`
+	EndOfLifeDate string `json:"end_of_life_date,omitempty" jsonschema:"The date (YYYY-MM-DD) the runtime reaches or reached end of life. Omitted if unknown, e.g. for composite or docker actions"`
 }
 
 // runtimeOutput builds the runtime output. Failing to determine the runtime is not fatal: the
 // SHA is still valid, so the runtime is reported as unknown (empty).
-func runtimeOutput(runtime string, err error) RuntimeOutput {
+func runtimeOutput(ctx context.Context, runtime string, err error) RuntimeOutput {
 	if err != nil {
 		slog.Warn("Could not determine the runtime", "error", err)
 		return RuntimeOutput{}
 	}
 
-	return RuntimeOutput{Using: runtime, EndOfLife: patch.IsEOLRuntime(runtime)}
+	out := RuntimeOutput{Using: runtime, EndOfLife: patch.IsEOLRuntime(ctx, runtime)}
+	if end, ok := patch.EOLDate(ctx, runtime); ok {
+		out.EndOfLifeDate = end.Format(time.DateOnly)
+	}
+
+	return out
 }
 
 func resolveActionHandler(ctx context.Context, _ *mcp.CallToolRequest, in ResolveActionInput) (*mcp.CallToolResult, ResolveActionOutput, error) {
@@ -64,7 +71,7 @@ func resolveActionHandler(ctx context.Context, _ *mcp.CallToolRequest, in Resolv
 		RequestedVersion: in.Version,
 		ResolvedVersion:  resolved,
 		ResolvedSHA:      sha,
-		Runtime:          runtimeOutput(runtime, err),
+		Runtime:          runtimeOutput(ctx, runtime, err),
 	}, nil
 }
 

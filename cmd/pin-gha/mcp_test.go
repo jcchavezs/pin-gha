@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -32,8 +34,18 @@ func TestResolveActionRequiresInput(t *testing.T) {
 }
 
 func TestRuntimeOutput(t *testing.T) {
-	require.Equal(t, RuntimeOutput{Using: "node20"}, runtimeOutput("node20", nil))
-	require.Equal(t, RuntimeOutput{Using: "node16", EndOfLife: true}, runtimeOutput("node16", nil))
-	require.Equal(t, RuntimeOutput{Using: "composite"}, runtimeOutput("composite", nil))
-	require.Equal(t, RuntimeOutput{}, runtimeOutput("", errors.New("boom")))
+	// Seed a fresh schedule in the cache directory so nothing is downloaded.
+	cache := t.TempDir()
+	t.Setenv("HOME", cache)
+	t.Setenv("XDG_CACHE_HOME", cache)
+	for _, dir := range []string{"Library/Caches/com.github.jcchavezs.pingha", "pin-gha"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(cache, dir), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(cache, dir, "schedule.json"), []byte(`{"v16":{"end":"2023-09-11"},"v99":{"end":"2999-01-01"}}`), 0o644))
+	}
+
+	ctx := context.Background()
+	require.Equal(t, RuntimeOutput{Using: "node99", EndOfLifeDate: "2999-01-01"}, runtimeOutput(ctx, "node99", nil))
+	require.Equal(t, RuntimeOutput{Using: "node16", EndOfLife: true, EndOfLifeDate: "2023-09-11"}, runtimeOutput(ctx, "node16", nil))
+	require.Equal(t, RuntimeOutput{Using: "composite"}, runtimeOutput(ctx, "composite", nil))
+	require.Equal(t, RuntimeOutput{}, runtimeOutput(ctx, "", errors.New("boom")))
 }
