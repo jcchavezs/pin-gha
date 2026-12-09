@@ -324,6 +324,14 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 			}
 
 			if len(version) == 40 { // commit hash length
+				// Already pinned, so there is nothing to resolve but its runtime may be end of life.
+				if runtime := eolRuntimeOf(ctx, wfLogger, pkg, version); runtime != "" {
+					if failOnEOLRuntime {
+						return changed, &EOLRuntimeError{Action: pkg, Version: version, Runtime: runtime}
+					}
+
+					wfb = annotateEOLRuntime(wfb, uses, runtime)
+				}
 				continue
 			}
 
@@ -382,6 +390,25 @@ func replaceUses(content []byte, uses, newUses string) []byte {
 			return []byte(string(lead) + value + string(trail) + " # " + comment)
 		}
 		return []byte(string(lead) + newUses + string(trail))
+	})
+}
+
+// annotateEOLRuntime adds the end of life TODO to the comment of the lines using an already
+// pinned action, creating the comment if there is none. Lines already flagged are left as is.
+func annotateEOLRuntime(content []byte, uses, runtime string) []byte {
+	re := regexp.MustCompile(`(?m)((?:^|[\s"'])` + regexp.QuoteMeta(uses) + `["']?)([ \t]*#[^\r\n]*)?([ \t]*\r?)$`)
+	todo := fmt.Sprintf("TODO: runtime %s is end of life, use a newer version", runtime)
+	return re.ReplaceAllFunc(content, func(match []byte) []byte {
+		sub := re.FindSubmatch(match)
+		value, comment, trail := string(sub[1]), strings.TrimRight(string(sub[2]), " \t"), string(sub[3])
+		switch {
+		case strings.Contains(comment, "end of life"):
+			return match
+		case comment == "":
+			return []byte(value + " # " + todo + trail)
+		default:
+			return []byte(value + comment + ", " + todo + trail)
+		}
 	})
 }
 
