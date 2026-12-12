@@ -1,25 +1,27 @@
 package main
 
 import (
+	"github.com/jcchavezs/pin-gha/patch"
 	"github.com/spf13/cobra"
 	"github.com/thediveo/enumflag/v2"
 )
 
 var patchFlags struct {
-	prBranch         string
-	prTitle          string
-	prBodyPath       string
-	prCommitMsg      string
-	prTrustedOrgs    []string
-	prFork           bool
-	noOwnOrgTrust    bool
-	dryRun           bool
-	signedOff        bool
-	exitCode         bool
-	includeActions   bool
-	failOnEOL        bool
-	workers          int
-	includeGHSAForks bool
+	prBranch                 string
+	prTitle                  string
+	prBodyPath               string
+	prCommitMsg              string
+	prTrustedOrgs            []string
+	prFork                   bool
+	noOwnOrgTrust            bool
+	dryRun                   bool
+	signedOff                bool
+	exitCode                 bool
+	includeActions           bool
+	failOnEOL                bool
+	includeCompositeRuntimes bool
+	workers                  int
+	includeGHSAForks         bool
 }
 
 func init() {
@@ -32,6 +34,7 @@ func init() {
 	const failOnEOLUsage = "Fail when an action declares an end of life runtime (e.g. node16) instead of adding a TODO comment"
 	for _, c := range []*cobra.Command{localRepositoryCmd, repositoryCmd, ownerCmd} {
 		c.Flags().BoolVar(&patchFlags.failOnEOL, "fail-on-eol-runtime", false, failOnEOLUsage)
+		c.Flags().BoolVar(&patchFlags.includeCompositeRuntimes, "include-composite-runtimes", false, "Also check the runtimes of the actions used by composite actions, requires --fail-on-eol-runtime")
 	}
 
 	rootCmd.AddCommand(repositoryCmd, ownerCmd, actionCmd, localRepositoryCmd, mcpCmd)
@@ -61,4 +64,14 @@ func init() {
 	ownerCmd.Flags().BoolVar(&patchFlags.includeGHSAForks, "include-ghsa-forks", false, "Also process the temporary repositories GitHub creates for security advisories (<repo>-ghsa-xxxx-xxxx-xxxx)")
 	ownerCmd.Flags().BoolVar(&patchFlags.dryRun, "dry-run", false, "Show the changes that would be made without pushing or creating PRs")
 	ownerCmd.Flags().BoolVar(&patchFlags.signedOff, "signed-off-commit", false, "Add a Signed-off-by trailer (git commit -s), for repositories requiring DCO")
+}
+
+// checkCompositeRuntimesFlag rejects --include-composite-runtimes without --fail-on-eol-runtime
+// before any work starts, as the runtimes are only checked when failing on end of life ones.
+func checkCompositeRuntimesFlag(*cobra.Command, []string) error {
+	if patchFlags.includeCompositeRuntimes && !patchFlags.failOnEOL {
+		return patch.ErrCompositeRuntimesWithoutFailOnEOL
+	}
+
+	return nil
 }

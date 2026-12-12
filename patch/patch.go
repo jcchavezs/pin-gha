@@ -83,6 +83,10 @@ func repositoryFilter(opts PatchOptions, logger *slog.Logger) func(iterator.Repo
 
 // Owner processes all repositories of the given owner (user or organization).
 func Owner(ctx context.Context, owner string, opts PatchOptions) error {
+	if err := opts.validate(); err != nil {
+		return err
+	}
+
 	if err := checkRequiredCommands(); err != nil {
 		return err
 	}
@@ -130,6 +134,10 @@ func (e handledError) Unwrap() error { return e.err }
 
 // Repository processes a single repository.
 func Repository(ctx context.Context, repo string, opts PatchOptions) error {
+	if err := opts.validate(); err != nil {
+		return err
+	}
+
 	if err := checkRequiredCommands(); err != nil {
 		return err
 	}
@@ -164,8 +172,12 @@ func normalizeRepositoryName(repo string) string {
 
 // LocalRepository processes a local repository at the given path. This is used for testing and can also be used by users who want to apply the patch to a local repository without creating a PR.
 func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOptions) error {
+	if err := opts.validate(); err != nil {
+		return err
+	}
+
 	opts = opts.withDefaults()
-	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs, ""), opts.IncludeActionDefinitions, opts.FailOnEOLRuntime)
+	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs, ""), fsOptions{includeActions: opts.IncludeActionDefinitions, failOnEOLRuntime: opts.FailOnEOLRuntime, includeCompositeRuntimes: opts.IncludeCompositeRuntimes})
 	for _, f := range changed {
 		opts.OnFileChanged(ctx, f)
 	}
@@ -176,7 +188,7 @@ func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOption
 // FS and returns the paths of the files whose content changed. This is used for
 // testing.
 func patchLocalRepositoryFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs []string) ([]string, error) {
-	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs, ""), false, false)
+	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs, ""), fsOptions{})
 }
 
 // actionDefinitionPaths returns the action definition files (action.yml and
@@ -231,10 +243,22 @@ func pinnableFiles(fs afero.Fs, includeActions bool) ([]string, error) {
 	return filePaths, nil
 }
 
+// fsOptions are the options of patchFS.
+type fsOptions struct {
+	// includeActions also pins the action definition files.
+	includeActions bool
+	// failOnEOLRuntime fails instead of adding a TODO comment to actions declaring an end of life runtime.
+	failOnEOLRuntime bool
+	// includeCompositeRuntimes also checks the runtimes of the actions used by composite actions.
+	// It only has effect if failOnEOLRuntime is set.
+	includeCompositeRuntimes bool
+}
+
 // patchFS pins the actions used in the workflow files and, if includeActions is
 // set, in the action definition files too. Actions declaring an end of life runtime
 // get a TODO comment, or make it fail if failOnEOLRuntime is set.
-func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, includeActions, failOnEOLRuntime bool) ([]string, error) {
+func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, o fsOptions) ([]string, error) {
+	includeActions, failOnEOLRuntime := o.includeActions, o.failOnEOLRuntime
 	var changed []string
 	// branchRefs caches whether a "action@ref" of the own organisation is a branch.
 	branchRefs := map[string]bool{}
@@ -339,9 +363,9 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 					newUses = fmt.Sprintf("%s@%s # %s", pkg, resolvedHash, resolvedVersion)
 				}
 
-				if runtime := eolRuntimeOf(ctx, wfLogger, pkg, resolvedHash); runtime != "" {
+				if runtime, via := eolRuntimeOf(ctx, wfLogger, pkg, resolvedHash, failOnEOLRuntime && o.includeCompositeRuntimes); runtime != "" {
 					if failOnEOLRuntime {
-						return changed, &EOLRuntimeError{Action: pkg, Version: resolvedVersion, Runtime: runtime}
+						return changed, &EOLRuntimeError{Action: pkg, Version: resolvedVersion, Runtime: runtime, Via: via}
 					}
 
 					newUses += fmt.Sprintf(", TODO: runtime %s is end of life, use a newer version", runtime)
@@ -426,7 +450,7 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return nil
 	}
 
-	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs, ownOrg(repo, opts)), opts.IncludeActionDefinitions, opts.FailOnEOLRuntime); err != nil {
+	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs, ownOrg(repo, opts)), fsOptions{includeActions: opts.IncludeActionDefinitions, failOnEOLRuntime: opts.FailOnEOLRuntime, includeCompositeRuntimes: opts.IncludeCompositeRuntimes}); err != nil {
 		return err
 	}
 

@@ -149,6 +149,7 @@ The `repository` and `owner` subcommands share the following flags:
 | `--include-actions` | `false`                                         | Also pin `uses` in `action.yml`/`action.yaml` action definitions                   |
 | `--include-ghsa-forks` (`owner` only) | `false` | Also process the temporary `<repo>-ghsa-xxxx-xxxx-xxxx` repositories GitHub creates for security advisories |
 | `--fail-on-eol-runtime` | `false`                                     | Fail when a pinned action declares an end of life runtime (e.g. `node16`) instead of adding a TODO comment (also in `local-repository`) |
+| `--include-composite-runtimes` | `false`                                      | With `--fail-on-eol-runtime`, also check the runtimes of the actions used by composite actions, recursively (up to 5 levels). Inner actions that cannot be read are ignored (also in `local-repository`) |
 | `--pr-commit-msg`| `chore(security): uses pinned versions of actions` | Commit message used when committing pinned actions                                 |
 
 Global flags:
