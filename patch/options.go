@@ -2,6 +2,7 @@ package patch
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 )
 
@@ -51,6 +52,25 @@ func (r SkippedReason) String() string {
 	}
 }
 
+// ErrCompositeRuntimesWithoutFailOnEOL is returned when IncludeCompositeRuntimes is set without FailOnEOLRuntime.
+var ErrCompositeRuntimesWithoutFailOnEOL = errors.New("`--include-composite-runtimes` requires `--fail-on-eol-runtime`")
+
+func (o PatchOptions) validate() error {
+	if o.IncludeCompositeRuntimes && !o.FailOnEOLRuntime {
+		return ErrCompositeRuntimesWithoutFailOnEOL
+	}
+
+	return nil
+}
+
+func (lo LocalPatchOptions) validate() error {
+	if lo.IncludeCompositeRuntimes && !lo.FailOnEOLRuntime {
+		return ErrCompositeRuntimesWithoutFailOnEOL
+	}
+
+	return nil
+}
+
 // PatchOptions controls the behaviour of the patching process.
 type PatchOptions struct {
 	// TargetBranch is the branch name used when creating/updating PRs.
@@ -83,6 +103,9 @@ type PatchOptions struct {
 	// FailOnEOLRuntime fails when a pinned action declares an end of life runtime (e.g. node16)
 	// instead of adding a TODO comment next to it.
 	FailOnEOLRuntime bool
+	// IncludeCompositeRuntimes also checks the runtimes of the actions used by composite actions
+	// (recursively) when failing on end of life runtimes. It requires FailOnEOLRuntime.
+	IncludeCompositeRuntimes bool
 	// Workers is the number of repositories processed concurrently by Owner. Defaults to 10 when 0.
 	// Lower it if GitHub resets the connections.
 	Workers int
@@ -159,6 +182,10 @@ type LocalPatchOptions struct {
 	// FailOnEOLRuntime fails when a pinned action declares an end of life runtime (e.g. node16)
 	// instead of adding a TODO comment next to it.
 	FailOnEOLRuntime bool
+
+	// IncludeCompositeRuntimes also checks the runtimes of the actions used by composite actions
+	// (recursively) when failing on end of life runtimes. It requires FailOnEOLRuntime.
+	IncludeCompositeRuntimes bool
 
 	// LogHandler is a function that retrieves a slog.Handler from the context.
 	LogHandler slog.Handler

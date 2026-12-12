@@ -42,9 +42,10 @@ func getPRBodyFromPath(path string) (string, error) {
 }
 
 var repositoryCmd = &cobra.Command{
-	Use:   "repository [<name>]",
-	Short: "Pin actions in a single GitHub repository",
-	Args:  cobra.ExactArgs(1),
+	PreRunE: checkCompositeRuntimesFlag,
+	Use:     "repository [<name>]",
+	Short:   "Pin actions in a single GitHub repository",
+	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
 
@@ -64,6 +65,7 @@ var repositoryCmd = &cobra.Command{
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
 			FailOnEOLRuntime:         patchFlags.failOnEOL,
+			IncludeCompositeRuntimes: patchFlags.includeCompositeRuntimes,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
 				cmd.Printf("Dry run: repository %q would be updated (branch %q):\n%s\n", repo, d.Branch, d.Diff)
 			},
@@ -83,9 +85,10 @@ var repositoryCmd = &cobra.Command{
 }
 
 var ownerCmd = &cobra.Command{
-	Use:   "owner <name>",
-	Short: "Pin actions across all repositories of a GitHub user or organization",
-	Args:  cobra.ExactArgs(1),
+	PreRunE: checkCompositeRuntimesFlag,
+	Use:     "owner <name>",
+	Short:   "Pin actions across all repositories of a GitHub user or organization",
+	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
 
@@ -105,6 +108,7 @@ var ownerCmd = &cobra.Command{
 			SignedOff:                patchFlags.signedOff,
 			IncludeActionDefinitions: patchFlags.includeActions,
 			FailOnEOLRuntime:         patchFlags.failOnEOL,
+			IncludeCompositeRuntimes: patchFlags.includeCompositeRuntimes,
 			Workers:                  patchFlags.workers,
 			IncludeGHSAForks:         patchFlags.includeGHSAForks,
 			OnDryRunChanges: func(ctx context.Context, repo string, d patch.DryRunDetails) {
@@ -160,9 +164,10 @@ var actionCmd = &cobra.Command{
 }
 
 var localRepositoryCmd = &cobra.Command{
-	Use:   "local-repository [<name>|<path>]",
-	Short: "Pin actions in a local repository",
-	Args:  cobra.ExactArgs(1),
+	PreRunE: checkCompositeRuntimesFlag,
+	Use:     "local-repository [<name>|<path>]",
+	Short:   "Pin actions in a local repository",
+	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true
 
@@ -170,6 +175,7 @@ var localRepositoryCmd = &cobra.Command{
 		err := patch.LocalRepository(cmd.Context(), args[0], patch.LocalPatchOptions{
 			IncludeActionDefinitions: patchFlags.includeActions,
 			FailOnEOLRuntime:         patchFlags.failOnEOL,
+			IncludeCompositeRuntimes: patchFlags.includeCompositeRuntimes,
 			OnFileChanged: func(_ context.Context, file string) {
 				changed = append(changed, file)
 				cmd.Printf("Pinned actions in %s\n", file)
