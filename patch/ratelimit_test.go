@@ -73,7 +73,7 @@ func TestCachedResolveCommitHash(t *testing.T) {
 	resolvedCommits.Store("actions/checkout@v4", c)
 	t.Cleanup(func() { resolvedCommits.Delete("actions/checkout@v4") })
 
-	hash, version, err := cachedResolveCommitHash(context.Background(), "actions/checkout/sub", "v4")
+	hash, version, err := CachedResolveCommitHash(context.Background(), "actions/checkout/sub", "v4")
 	require.NoError(t, err)
 	require.Equal(t, "abc", hash)
 	require.Equal(t, "v4.1.0", version)

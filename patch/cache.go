@@ -15,10 +15,10 @@ type resolvedCommit struct {
 
 var resolvedCommits sync.Map
 
-// cachedResolveCommitHash resolves the commit of an action version once per process, as the same
+// CachedResolveCommitHash resolves the commit of an action version once per process, as the same
 // actions (e.g. actions/checkout@v4) are used by most repositories of an owner. Concurrent calls for
 // the same action wait for the first one. Failures other than an unresolved version are not cached.
-func cachedResolveCommitHash(ctx context.Context, action, version string) (string, string, error) {
+func CachedResolveCommitHash(ctx context.Context, action, version string) (string, string, error) {
 	key := actionRepository(action) + "@" + version
 
 	v, _ := resolvedCommits.LoadOrStore(key, &resolvedCommit{})

@@ -136,7 +136,7 @@ func TestNormalizeRepositoryName(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, normalizeRepositoryName(tt.repo))
+			require.Equal(t, tt.want, NormalizeRepositoryName(tt.repo))
 		})
 	}
 }
@@ -894,7 +894,7 @@ func TestPatchFSActionDefinitions(t *testing.T) {
 
 	t.Run("pinned when enabled", func(t *testing.T) {
 		fs := setup(t)
-		changed, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, trustPolicy{}, true, false)
+		changed, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, trustPolicy{}, true)
 		require.NoError(t, err)
 		require.Equal(t, []string{"action.yml", ".github/actions/foo/action.yaml"}, changed)
 		b, _ := afero.ReadFile(fs, "action.yml")
@@ -1095,7 +1095,7 @@ func TestPatchFSTrustTiers(t *testing.T) {
 		t.Helper()
 		fs := afero.NewMemMapFs()
 		setupWorkflow(t, fs, workflow)
-		_, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, policy, false, false)
+		_, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, policy, false)
 		require.NoError(t, err)
 		return readWorkflowContent(t, fs)
 	}
@@ -1140,7 +1140,7 @@ func TestPatchFSTrustTiers(t *testing.T) {
 		fs := afero.NewMemMapFs()
 		setupWorkflow(t, fs, "jobs:\n  build:\n    steps:\n      - uses: auth0/own-action@"+mockHash+"\n")
 
-		changed, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, newTrustPolicy(nil, "auth0"), false, false)
+		changed, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, newTrustPolicy(nil, "auth0"), false)
 		require.NoError(t, err)
 		require.Empty(t, changed)
 		require.Empty(t, *calls)
@@ -1154,7 +1154,7 @@ func TestPatchFSTrustTiers(t *testing.T) {
 
 		fs := afero.NewMemMapFs()
 		setupWorkflow(t, fs, workflow)
-		_, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, newTrustPolicy(nil, "auth0"), false, false)
+		_, err := patchFS(t.Context(), slog.New(slog.DiscardHandler), fs, newTrustPolicy(nil, "auth0"), false)
 		require.ErrorContains(t, err, "api down")
 	})
 }
@@ -1306,7 +1306,7 @@ func TestIsGHSARepository(t *testing.T) {
 		"corazawaf/coraza-ghsa-g24f-w4v8-4hvq-more": false,
 		"corazawaf/ghsa-tools":                      false,
 	} {
-		require.Equal(t, want, isGHSARepository(name), name)
+		require.Equal(t, want, IsGHSARepository(name), name)
 	}
 }
 

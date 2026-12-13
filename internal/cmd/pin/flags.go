@@ -1,9 +1,5 @@
 package pin
 
-import (
-	"github.com/spf13/cobra"
-)
-
 var patchFlags struct {
 	prBranch         string
 	prTitle          string
@@ -16,17 +12,11 @@ var patchFlags struct {
 	signedOff        bool
 	exitCode         bool
 	includeActions   bool
-	failOnEOL        bool
 	workers          int
 	includeGHSAForks bool
 }
 
 func init() {
-	const failOnEOLUsage = "Fail when an action declares an end of life runtime (e.g. node16) instead of adding a TODO comment"
-	for _, c := range []*cobra.Command{localRepositoryCmd, repositoryCmd, ownerCmd} {
-		c.Flags().BoolVar(&patchFlags.failOnEOL, "fail-on-eol-runtime", false, failOnEOLUsage)
-	}
-
 	localRepositoryCmd.Flags().BoolVar(&patchFlags.exitCode, "exit-code", false, "Exit with code 2 if any workflow file was changed (files are still updated in place)")
 
 	localRepositoryCmd.Flags().BoolVar(&patchFlags.includeActions, "include-actions", false, "Also pin the actions used in action definitions (action.yml/action.yaml in the root and .github/actions/*)")

@@ -70,6 +70,42 @@ By default only `.github/workflows` is processed. Pass `--include-actions` (avai
 pin-gha pin local-repository --include-actions .
 ```
 
+### Check for end of life runtimes
+
+`check-eol` lists the actions used by the workflows of a GitHub repository (`check-eol repository`) or of all the repositories of a user or organization (`check-eol owner`) that declare an end of life runtime (a `nodeNN` runtime whose end date in the [Node.js release schedule](https://github.com/nodejs/Release/blob/main/schedule.json) has passed). Composite actions, remote or local (`./.github/actions/...`), are followed up to 5 levels. The command fails if any action is found, so it can be used in CI. `chain` is omitted when the workflow uses the action directly.
+
+```bash
+pin-gha check-eol repository <owner>/<repo>
+pin-gha check-eol owner <owner>
+# .github/workflows/ci.yaml:8: actions/checkout@v3 uses the end of life runtime node16
+# .github/workflows/ci.yaml:14: org/inner@v2 uses the end of life runtime node12 via org/setup@v1
+```
+
+Use `--output-format=json` for machine readable output. `line` is the line in `file` of the `uses` leading to the action (the action itself, or the first composite of `chain`). `action_suggested_version` is the version in the `# <version>` comment of that `uses` when it is declared as `<action>@<commit_sha> # <version>`:
+
+```json
+{
+  "repository": "owner/repo",
+  "findings": [
+    {
+      "file": ".github/workflows/ci.yaml",
+      "line": 14,
+      "action": "org/inner@v2",
+      "action_suggested_version": "v2.1.0",
+      "runtime": { "using": "node12", "end_of_life": true, "end_of_life_date": "2022-04-30" },
+      "chain": ["org/setup@v1"]
+    }
+  ],
+  "skipped": []
+}
+```
+
+Actions that could not be checked (e.g. a version that cannot be resolved, an unreadable definition, a local action outside `.github/actions`, or a composite nested deeper than 5 levels) are listed in `skipped` (with a `reason`) rather than silently cleared, and make the command fail, as do repositories that could not be processed with `owner`. Pass `--allow-skipped` to only report them. Every `uses` of an end of life action is reported, not only the first.
+
+With `owner` each line is prefixed with the repository, and the JSON is `{"owner": "...", "repositories": [{"repository": "owner/repo", "findings": [...], "skipped": [...]}], "errors": [{"repository": "...", "error": "..."}]}`, listing only the repositories with findings or skipped actions. Errors processing a repository are printed to stderr and the command continues. `--workers` sets how many repositories are checked concurrently.
+
+The schedule is cached in the user cache directory (`~/Library/Caches/com.github.jcchavezs.pingha` on macOS, `$XDG_CACHE_HOME/pin-gha` or `~/.cache/pin-gha` on Linux) and downloaded again when older than 15 days. If the schedule cannot be read no action is flagged.
+
 ### Resolve a single action
 
 Prints the commit hash for a specific action and version without modifying any files.
@@ -151,7 +187,6 @@ The `repository` and `owner` subcommands share the following flags:
 | `--fork`         | `false`                                            | Fork the repository and open the PR from the fork                                  |
 | `--include-actions` | `false`                                         | Also pin `uses` in `action.yml`/`action.yaml` action definitions                   |
 | `--include-ghsa-forks` (`owner` only) | `false` | Also process the temporary `<repo>-ghsa-xxxx-xxxx-xxxx` repositories GitHub creates for security advisories |
-| `--fail-on-eol-runtime` | `false`                                     | Fail when a pinned action declares an end of life runtime (e.g. `node16`) instead of adding a TODO comment (also in `local-repository`) |
 | `--pr-commit-msg`| `chore(security): uses pinned versions of actions` | Commit message used when committing pinned actions                                 |
 
 Global flags:
@@ -172,4 +207,3 @@ Global flags:
 - A floating tag (`v1`, `v1.2`) is pinned to the commit it points to today and commented with the release tag at that commit (e.g. `# v1.100.0`). If the tag does not exist, the highest release tag starting with `v1.` is used.
 - Actions pinned to a branch (`main`, `master`) or to a floating tag without a release tag at its commit get a `# TODO: use a release instead` comment in addition to the hash.
 - When a version cannot be resolved, the original reference is preserved with a TODO comment.
-- Actions declaring an end of life runtime (a `nodeNN` runtime whose end date in the [Node.js release schedule](https://github.com/nodejs/Release/blob/main/schedule.json) has passed) get a `# TODO: runtime node16 is end of life, use a newer version` comment in addition to the hash. With `--fail-on-eol-runtime` the command fails instead. The schedule is cached in the user cache directory (`~/Library/Caches/com.github.jcchavezs.pingha` on macOS, `$XDG_CACHE_HOME/pin-gha` or `~/.cache/pin-gha` on Linux) and downloaded again when older than 15 days. If the runtime or the schedule cannot be read it is not flagged.
