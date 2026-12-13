@@ -1,15 +1,12 @@
 package patch
 
 import (
-	"context"
 	"os"
 	"testing"
 	"time"
 )
 
 func TestMain(m *testing.M) {
-	// Tests must not clone actions to read their runtime.
-	resolveRuntime = func(context.Context, string, string) (string, error) { return "node20", nil }
 	// Tests must not download the node.js release schedule.
 	loadedSchedule = testSchedule
 	now = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }

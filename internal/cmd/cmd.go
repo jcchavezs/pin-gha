@@ -4,6 +4,7 @@ import (
 	"log/slog"
 
 	"github.com/jcchavezs/pin-gha/internal/cmd/action"
+	"github.com/jcchavezs/pin-gha/internal/cmd/checkeol"
 	"github.com/jcchavezs/pin-gha/internal/cmd/mcp"
 	"github.com/jcchavezs/pin-gha/internal/cmd/pin"
 	"github.com/spf13/cobra"
@@ -19,6 +20,7 @@ func init() {
 
 	RootCmd.AddCommand(pin.Cmd)
 	RootCmd.AddCommand(action.Cmd)
+	RootCmd.AddCommand(checkeol.Cmd)
 	RootCmd.AddCommand(mcp.Cmd)
 	RootCmd.AddCommand(pin.DeprecatedAliases()...)
 }

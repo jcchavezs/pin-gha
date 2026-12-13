@@ -44,8 +44,8 @@ type workflow struct {
 // requiredCommands are the external commands needed to patch remote repositories.
 var requiredCommands = []string{"git", "gh"}
 
-// checkRequiredCommands returns an error if any of the required commands is not in PATH.
-func checkRequiredCommands() error {
+// CheckRequiredCommands returns an error if any of the required commands is not in PATH.
+func CheckRequiredCommands() error {
 	for _, c := range requiredCommands {
 		if err := checkCommandExist(c); err != nil {
 			return err
@@ -65,14 +65,15 @@ func checkCommandExist(name string) error {
 // security advisories, named <repo>-ghsa-xxxx-xxxx-xxxx.
 var ghsaRepositoryRe = regexp.MustCompile(`-ghsa-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$`)
 
-func isGHSARepository(name string) bool {
+// IsGHSARepository tells whether the repository is a temporary advisory repository.
+func IsGHSARepository(name string) bool {
 	return ghsaRepositoryRe.MatchString(name)
 }
 
 // repositoryFilter decides which repositories of an owner are processed.
 func repositoryFilter(opts PatchOptions, logger *slog.Logger) func(iterator.Repository) bool {
 	return func(r iterator.Repository) bool {
-		if !opts.IncludeGHSAForks && isGHSARepository(r.Name) {
+		if !opts.IncludeGHSAForks && IsGHSARepository(r.Name) {
 			logger.Debug("skipping temporary advisory repository", "repository", r.Name)
 			return false
 		}
@@ -83,7 +84,7 @@ func repositoryFilter(opts PatchOptions, logger *slog.Logger) func(iterator.Repo
 
 // Owner processes all repositories of the given owner (user or organization).
 func Owner(ctx context.Context, owner string, opts PatchOptions) error {
-	if err := checkRequiredCommands(); err != nil {
+	if err := CheckRequiredCommands(); err != nil {
 		return err
 	}
 
@@ -130,13 +131,13 @@ func (e handledError) Unwrap() error { return e.err }
 
 // Repository processes a single repository.
 func Repository(ctx context.Context, repo string, opts PatchOptions) error {
-	if err := checkRequiredCommands(); err != nil {
+	if err := CheckRequiredCommands(); err != nil {
 		return err
 	}
 
 	opts = opts.withDefaults()
 
-	return iterator.RunForRepository(ctx, normalizeRepositoryName(repo), func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
+	return iterator.RunForRepository(ctx, NormalizeRepositoryName(repo), func(ctx context.Context, repository iterator.Repository, xr iteratorexec.Execer) error {
 		if err := patchRepository(ctx, slog.New(opts.LogHandler), repository, xr, opts); err != nil {
 			return opts.OnRepositoryErr(ctx, repository.Name, err)
 		}
@@ -158,14 +159,15 @@ func cloningSubset(opts PatchOptions) []string {
 	return subset
 }
 
-func normalizeRepositoryName(repo string) string {
+// NormalizeRepositoryName strips the GitHub URL prefix of a repository name.
+func NormalizeRepositoryName(repo string) string {
 	return strings.TrimPrefix(repo, "https://github.com/")
 }
 
 // LocalRepository processes a local repository at the given path. This is used for testing and can also be used by users who want to apply the patch to a local repository without creating a PR.
 func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOptions) error {
 	opts = opts.withDefaults()
-	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs, ""), opts.IncludeActionDefinitions, opts.FailOnEOLRuntime)
+	changed, err := patchFS(ctx, slog.New(opts.LogHandler), afero.NewBasePathFs(afero.NewOsFs(), repoPath), newTrustPolicy(opts.TrustedOrgs, ""), opts.IncludeActionDefinitions)
 	for _, f := range changed {
 		opts.OnFileChanged(ctx, f)
 	}
@@ -176,7 +178,7 @@ func LocalRepository(ctx context.Context, repoPath string, opts LocalPatchOption
 // FS and returns the paths of the files whose content changed. This is used for
 // testing.
 func patchLocalRepositoryFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, trustedOrgs []string) ([]string, error) {
-	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs, ""), false, false)
+	return patchFS(ctx, logger, fs, newTrustPolicy(trustedOrgs, ""), false)
 }
 
 // actionDefinitionPaths returns the action definition files (action.yml and
@@ -232,9 +234,8 @@ func pinnableFiles(fs afero.Fs, includeActions bool) ([]string, error) {
 }
 
 // patchFS pins the actions used in the workflow files and, if includeActions is
-// set, in the action definition files too. Actions declaring an end of life runtime
-// get a TODO comment, or make it fail if failOnEOLRuntime is set.
-func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, includeActions, failOnEOLRuntime bool) ([]string, error) {
+// set, in the action definition files too.
+func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trustPolicy, includeActions bool) ([]string, error) {
 	var changed []string
 	// branchRefs caches whether a "action@ref" of the own organisation is a branch.
 	branchRefs := map[string]bool{}
@@ -338,14 +339,6 @@ func patchFS(ctx context.Context, logger *slog.Logger, fs afero.Fs, policy trust
 				} else {
 					newUses = fmt.Sprintf("%s@%s # %s", pkg, resolvedHash, resolvedVersion)
 				}
-
-				if runtime := eolRuntimeOf(ctx, wfLogger, pkg, resolvedHash); runtime != "" {
-					if failOnEOLRuntime {
-						return changed, &EOLRuntimeError{Action: pkg, Version: resolvedVersion, Runtime: runtime}
-					}
-
-					newUses += fmt.Sprintf(", TODO: runtime %s is end of life, use a newer version", runtime)
-				}
 			case errors.Is(err, errUnresolvedVersion):
 				newUses = fmt.Sprintf("%s@%s # TODO: use a release instead", pkg, version)
 			default:
@@ -426,7 +419,7 @@ func patchRepository(ctx context.Context, logger *slog.Logger, repository iterat
 		return nil
 	}
 
-	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs, ownOrg(repo, opts)), opts.IncludeActionDefinitions, opts.FailOnEOLRuntime); err != nil {
+	if _, err := patchFS(ctx, rLogger, fs, newTrustPolicy(opts.TrustedOrgs, ownOrg(repo, opts)), opts.IncludeActionDefinitions); err != nil {
 		return err
 	}
 
@@ -563,7 +556,7 @@ var errUnresolvedVersion = errors.New("unresolved version")
 
 // resolveCommitHash is a package-level variable so tests can inject a mock
 // without running real git commands.
-var resolveCommitHash = cachedResolveCommitHash
+var resolveCommitHash = CachedResolveCommitHash
 
 // actionRepository returns the organization/repository of an action. If the
 // action is not in the root of the repository the action name includes the
