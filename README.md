@@ -29,21 +29,23 @@ go install github.com/jcchavezs/pin-gha/cmd/pin-gha@latest
 
 ## Usage
 
+> The `repository`, `owner` and `local-repository` commands moved under `pin` (e.g. `pin-gha pin local-repository .`). The previous top-level forms still work but are deprecated and print a warning.
+
 ### Pin a single remote repository
 
 Clones the repository, pins all unpinned actions, and opens a PR with the changes.
 The repository can be specified as `<owner>/<repo>` or as a full GitHub URL.
 
 ```sh
-pin-gha repository <owner/repo>
+pin-gha pin repository <owner/repo>
 ```
 
 ### Pin repositories of an owner (user or organization)
 
-For user accounts, only public repositories are processed, even when authenticated. Use `pin-gha repository <owner/repo>` for private user repositories.
+For user accounts, only public repositories are processed, even when authenticated. Use `pin-gha pin repository <owner/repo>` for private user repositories.
 
 ```sh
-pin-gha owner <owner>
+pin-gha pin owner <owner>
 ```
 
 ### Pin a local repository
@@ -51,13 +53,13 @@ pin-gha owner <owner>
 Modifies workflow files in place without creating a PR.
 
 ```sh
-pin-gha local-repository <path>
+pin-gha pin local-repository <path>
 ```
 
 Pass `--exit-code` to make the command exit with code `2` when it changed any workflow file (the files are still updated in place). It exits with `0` when everything is already pinned and with `1` on errors, which makes it usable in CI:
 
 ```sh
-pin-gha local-repository --exit-code . || { echo "Workflow actions are not pinned"; exit 1; }
+pin-gha pin local-repository --exit-code . || { echo "Workflow actions are not pinned"; exit 1; }
 ```
 
 ### Pin action definitions (opt-in)
@@ -65,7 +67,7 @@ pin-gha local-repository --exit-code . || { echo "Workflow actions are not pinne
 By default only `.github/workflows` is processed. Pass `--include-actions` (available in `local-repository`, `repository` and `owner`) to also pin the `uses` of composite action steps in `action.yml`/`action.yaml` files, both in the repository root and in `.github/actions/*/`.
 
 ```sh
-pin-gha local-repository --include-actions .
+pin-gha pin local-repository --include-actions .
 ```
 
 ### Resolve a single action
@@ -74,6 +76,7 @@ Prints the commit hash for a specific action and version without modifying any f
 
 ```sh
 pin-gha action <owner/repo> <version>
+pin-gha action <owner/repo>@<version>
 ```
 
 Example:

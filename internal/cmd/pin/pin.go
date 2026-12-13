@@ -155,3 +155,21 @@ var localRepositoryCmd = &cobra.Command{
 		return nil
 	},
 }
+
+// DeprecatedAliases returns hidden top-level copies of the pin subcommands, so
+// invocations like `pin-gha local-repository .` keep working with a warning.
+func DeprecatedAliases() []*cobra.Command {
+	aliases := make([]*cobra.Command, 0, len(Cmd.Commands()))
+	for _, c := range Cmd.Commands() {
+		alias := &cobra.Command{
+			Use:        c.Use,
+			Args:       c.Args,
+			RunE:       c.RunE,
+			Deprecated: fmt.Sprintf("use `pin-gha pin %s` instead", c.Name()),
+		}
+		alias.Flags().AddFlagSet(c.Flags())
+		aliases = append(aliases, alias)
+	}
+
+	return aliases
+}

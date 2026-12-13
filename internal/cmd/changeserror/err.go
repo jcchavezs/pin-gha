@@ -2,7 +2,7 @@ package changeserror
 
 import "fmt"
 
-// changesError reports that workflow files were changed and --exit-code was set.
+// Err reports that workflow files were changed and --exit-code was set.
 type Err struct {
 	Files []string
 }

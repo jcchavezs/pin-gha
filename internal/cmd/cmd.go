@@ -16,6 +16,11 @@ func init() {
 		"log-level",
 		"Sets the log level",
 	)
+
+	RootCmd.AddCommand(pin.Cmd)
+	RootCmd.AddCommand(action.Cmd)
+	RootCmd.AddCommand(mcp.Cmd)
+	RootCmd.AddCommand(pin.DeprecatedAliases()...)
 }
 
 var RootCmd = &cobra.Command{
@@ -30,10 +35,4 @@ var RootCmd = &cobra.Command{
 	},
 	SilenceUsage:  false,
 	SilenceErrors: true,
-}
-
-func init() {
-	RootCmd.AddCommand(pin.Cmd)
-	RootCmd.AddCommand(action.Cmd)
-	RootCmd.AddCommand(mcp.Cmd)
 }
