@@ -1,4 +1,4 @@
-package main
+package mcp
 
 import (
 	"context"
@@ -86,7 +86,7 @@ func newMCPServer() *mcp.Server {
 	return s
 }
 
-var mcpCmd = &cobra.Command{
+var Cmd = &cobra.Command{
 	Use:   "mcp",
 	Short: "Run an MCP server over stdio exposing pin-gha tools",
 	Args:  cobra.NoArgs,
