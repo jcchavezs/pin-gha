@@ -1,8 +1,7 @@
-package main
+package pin
 
 import (
 	"github.com/spf13/cobra"
-	"github.com/thediveo/enumflag/v2"
 )
 
 var patchFlags struct {
@@ -23,18 +22,10 @@ var patchFlags struct {
 }
 
 func init() {
-	rootCmd.PersistentFlags().Var(
-		enumflag.New(&loglevel, "string", LevelIds, enumflag.EnumCaseInsensitive),
-		"log-level",
-		"Sets the log level",
-	)
-
 	const failOnEOLUsage = "Fail when an action declares an end of life runtime (e.g. node16) instead of adding a TODO comment"
 	for _, c := range []*cobra.Command{localRepositoryCmd, repositoryCmd, ownerCmd} {
 		c.Flags().BoolVar(&patchFlags.failOnEOL, "fail-on-eol-runtime", false, failOnEOLUsage)
 	}
-
-	rootCmd.AddCommand(repositoryCmd, ownerCmd, actionCmd, localRepositoryCmd, mcpCmd)
 
 	localRepositoryCmd.Flags().BoolVar(&patchFlags.exitCode, "exit-code", false, "Exit with code 2 if any workflow file was changed (files are still updated in place)")
 

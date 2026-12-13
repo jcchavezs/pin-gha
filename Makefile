@@ -17,7 +17,11 @@ test: ## Run tests
 
 .PHONY: generate
 generate: ## Generate code
-	@go run ./cmd/pin-gha local-repository .
+	@go run ./cmd/pin-gha pin local-repository .
+
+.PHONY: build
+build: ## Build the project
+	@go build -o bin/pin-gha ./cmd/pin-gha
 
 .PHONY: mcp-ui
 mcp-ui: ## Run the MCP UI
