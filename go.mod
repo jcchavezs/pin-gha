@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/jcchavezs/gh-iterator v0.11.0
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/spf13/afero v1.16.1
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
